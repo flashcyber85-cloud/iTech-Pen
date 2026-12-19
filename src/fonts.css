@@ -1,0 +1,16 @@
+/* Fonts bundled with the application: they work without being installed on the computer. */
+@font-face{font-family:'KA Al-Naskh';src:url('./fonts/kaalnaskh.woff') format('woff');font-weight:normal;font-style:normal;font-display:swap}
+@font-face{font-family:'KA Al-Naskh Pro';src:url('./fonts/kaalnaskhpro.woff') format('woff');font-weight:normal;font-style:normal;font-display:swap}
+@font-face{font-family:'KA Books Naskh';src:url('./fonts/kabooksnaskh.woff') format('woff');font-weight:normal;font-style:normal;font-display:swap}
+@font-face{font-family:'KA Books Simple Naskh';src:url('./fonts/kabookssimple.woff') format('woff');font-weight:normal;font-style:normal;font-display:swap}
+@font-face{font-family:'KA Classic Naskh';src:url('./fonts/kaclassicnaskh.woff') format('woff');font-weight:normal;font-style:normal;font-display:swap}
+@font-face{font-family:'KA Traditional Naskh';src:url('./fonts/katraditionalnaskh.woff') format('woff');font-weight:normal;font-style:normal;font-display:swap}
+@font-face{font-family:'KA Typical Naskh v2.0';src:url('./fonts/katypicalnaskh.woff') format('woff');font-weight:normal;font-style:normal;font-display:swap}
+@font-face{font-family:'Ahmed';src:url('./fonts/ahmed.woff') format('woff');font-weight:normal;font-style:normal;font-display:swap}
+@font-face{font-family:'Al Qalam Quran Majeed Web';src:url('./fonts/alqalam.woff') format('woff');font-weight:normal;font-style:normal;font-display:swap}
+@font-face{font-family:'AMoshref-NaskhV2';src:url('./fonts/amoshref.woff') format('woff');font-weight:normal;font-style:normal;font-display:swap}
+@font-face{font-family:'DecoType Naskh Extensions';src:url('./fonts/decotypenaskh.woff') format('woff');font-weight:normal;font-style:normal;font-display:swap}
+@font-face{font-family:'KAF NABI';src:url('./fonts/kafnabi.woff') format('woff');font-weight:normal;font-style:normal;font-display:swap}
+@font-face{font-family:'PanoramaNaskh';src:url('./fonts/panoramalong.woff') format('woff');font-weight:normal;font-style:normal;font-display:swap}
+@font-face{font-family:'NT Panorama Naskh';src:url('./fonts/panorama.woff') format('woff');font-weight:normal;font-style:normal;font-display:swap}
+@font-face{font-family:'DeCoTyPe NaSKh PRO';src:url('./fonts/decotypenaskhpro.woff') format('woff');font-weight:normal;font-style:normal;font-display:swap}
