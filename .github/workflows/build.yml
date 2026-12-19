@@ -1,0 +1,67 @@
+name: iTech Pen - Build
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: itech-pen-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    name: Windows Installer + Portable
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install frontend packages
+        run: npm install --no-audit --no-fund
+
+      - name: Build Windows packages
+        run: npm run tauri build
+
+      - name: Upload Windows installers
+        uses: actions/upload-artifact@v4
+        with:
+          name: iTech-Pen-Windows-Installer
+          path: src-tauri/target/release/bundle/**/*
+          if-no-files-found: error
+
+      - name: Assemble portable folder
+        shell: pwsh
+        run: |
+          $folder = "iTech-Pen-Portable"
+          New-Item -ItemType Directory -Force $folder | Out-Null
+          Copy-Item "src-tauri/target/release/itech-pen.exe" "$folder/iTech-Pen-Portable.exe"
+          Set-Content -Path "$folder/portable.txt" -Value "iTech Pen portable mode" -Encoding ascii
+          @'
+          iTech Pen Portable
+          Extract the complete folder to a writable location or USB drive.
+          Run iTech-Pen-Portable.exe.
+          The SQLite database is created in the data folder beside the executable.
+          Keep the data folder when moving or backing up your CVs.
+          Windows WebView2 Runtime is required on the target PC.
+          '@ | Set-Content "$folder/README.txt" -Encoding utf8
+          Compress-Archive -Path "$folder/*" -DestinationPath "iTech-Pen-Portable-Windows.zip" -Force
+
+      - name: Upload portable package
+        uses: actions/upload-artifact@v4
+        with:
+          name: iTech-Pen-Windows-Portable
+          path: iTech-Pen-Portable-Windows.zip
+          if-no-files-found: error
