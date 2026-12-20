@@ -225,7 +225,9 @@ export async function htmlToDocx(html: string): Promise<Blob> {
       const sorted = Array.from(edges).sort((a, b) => a - b).filter((x, i, arr) => i === 0 || x - arr[i - 1] > 1);
       const widthPx = sorted.slice(1).map((x, i) => x - sorted[i]);
       const full = tr.width >= contentTw / PX * 0.97;
-      const totalTw = full ? contentTw : Math.round(tr.width * PX);
+      // A table inside a cell is kept a hair narrower than the cell: Word clips the outer line of a nested table that touches the cell edge (the right side of the name frame).
+      const nestedIn = !!el.parentElement?.closest('td,th');
+      const totalTw = (full ? contentTw : Math.round(tr.width * PX)) - (nestedIn ? 45 : 0);
       const idx = (x: number) => sorted.findIndex(e => Math.abs(e - x) < 1.1);
       const wsum = widthPx.reduce((x, y) => x + y, 0) || 1;
       const colsLtr = widthPx.map(w => Math.max(60, Math.round((w / wsum) * totalTw)));
@@ -244,6 +246,39 @@ export async function htmlToDocx(html: string): Promise<Blob> {
       }));
       const cols = rtl ? [...colsLtr].reverse() : colsLtr;
 
+      // Collapsed borders: a line drawn by the neighbouring cell (or by the table itself) counts for this cell too, and
+      // both cells of a shared edge get the same border, so Word never hides a line because one side says "none".
+      type Bs = { top: any; bottom: any; left: any; right: any };
+      const all = rows.flatMap(row => Array.from(row.cells).map(c => { const r = c.getBoundingClientRect(), st = cs(c); return { c, r, bs: { top: side(st, 'Top'), bottom: side(st, 'Bottom'), left: side(st, 'Left'), right: side(st, 'Right') } as Bs }; }));
+      const wd = (b: any) => (b ? b.size : 0);
+      const near = (x: number, y: number) => Math.abs(x - y) < 1.5, ovl = (a0: number, a1: number, b0: number, b1: number) => Math.min(a1, b1) - Math.max(a0, b0) > 2;
+      const tbs: Bs = { top: side(ts, 'Top'), bottom: side(ts, 'Bottom'), left: side(ts, 'Left'), right: side(ts, 'Right') };
+      const resolved = new Map<Element, Bs>();
+      for (const me of all) {
+        const o: Bs = { ...me.bs };
+        for (const ot of all) {
+          if (ot === me) continue;
+          if (ovl(me.r.top, me.r.bottom, ot.r.top, ot.r.bottom)) {
+            if (near(me.r.right, ot.r.left) && wd(ot.bs.left) > wd(o.right)) o.right = ot.bs.left;
+            if (near(me.r.left, ot.r.right) && wd(ot.bs.right) > wd(o.left)) o.left = ot.bs.right;
+          }
+          if (ovl(me.r.left, me.r.right, ot.r.left, ot.r.right)) {
+            if (near(me.r.bottom, ot.r.top) && wd(ot.bs.top) > wd(o.bottom)) o.bottom = ot.bs.top;
+            if (near(me.r.top, ot.r.bottom) && wd(ot.bs.bottom) > wd(o.top)) o.top = ot.bs.bottom;
+          }
+        }
+        if (near(me.r.top, tr.top) && wd(tbs.top) > wd(o.top)) o.top = tbs.top;
+        if (near(me.r.bottom, tr.bottom) && wd(tbs.bottom) > wd(o.bottom)) o.bottom = tbs.bottom;
+        if (near(me.r.left, tr.left) && wd(tbs.left) > wd(o.left)) o.left = tbs.left;
+        if (near(me.r.right, tr.right) && wd(tbs.right) > wd(o.right)) o.right = tbs.right;
+        resolved.set(me.c, o);
+      }
+      // The table's own outer frame: a side that every cell touching it draws is also set on the table, so Word keeps it at the edge.
+      const edgeSide = (k: keyof Bs, hit: (r: DOMRect) => boolean) => { const cs0 = all.filter(x => hit(x.r)); return cs0.length && cs0.every(x => resolved.get(x.c)![k]) ? resolved.get(cs0[0].c)![k] : null; };
+      const frameB = {
+        top: edgeSide('top', r => near(r.top, tr.top)), bottom: edgeSide('bottom', r => near(r.bottom, tr.bottom)),
+        left: edgeSide('left', r => near(r.left, tr.left)), right: edgeSide('right', r => near(r.right, tr.right)),
+      };
       const pending: { order: number; left: number; opts: any }[] = [];
       const trs = rows.map(row => {
         const tr0exact = (row as HTMLElement).dataset?.chk !== undefined && row.getBoundingClientRect().height < 24;
@@ -257,7 +292,7 @@ export async function htmlToDocx(html: string): Promise<Blob> {
           const va = s.verticalAlign === 'top' ? VerticalAlign.TOP : s.verticalAlign === 'bottom' ? VerticalAlign.BOTTOM : VerticalAlign.CENTER;
           const kids = flow(c);
           const fill = hex(s.backgroundColor);
-          const bs = { top: side(s, 'Top'), bottom: side(s, 'Bottom'), left: side(s, 'Left'), right: side(s, 'Right') };
+          const bs = resolved.get(c) ?? { top: side(s, 'Top'), bottom: side(s, 'Bottom'), left: side(s, 'Left'), right: side(s, 'Right') };
           const bd = (x: any) => x ?? BORDER_NONE;
           const opts: any = {
             width: { size: w, type: WidthType.DXA }, columnSpan: span > 1 ? span : undefined, verticalAlign: va,
@@ -289,7 +324,7 @@ export async function htmlToDocx(html: string): Promise<Blob> {
       const mkTable = (rs: any[]) => new Table({
         width: { size: totalTw, type: WidthType.DXA }, columnWidths: cols, layout: TableLayoutType.FIXED, visuallyRightToLeft: rtl,
         alignment: centered ? AlignmentType.CENTER : undefined,
-        borders: { top: BORDER_NONE, bottom: BORDER_NONE, left: BORDER_NONE, right: BORDER_NONE, insideHorizontal: BORDER_NONE, insideVertical: BORDER_NONE },
+        borders: { top: frameB.top ?? BORDER_NONE, bottom: frameB.bottom ?? BORDER_NONE, left: frameB.left ?? BORDER_NONE, right: frameB.right ?? BORDER_NONE, insideHorizontal: BORDER_NONE, insideVertical: BORDER_NONE },
         rows: rs,
       } as any);
       const out: Block[] = [];

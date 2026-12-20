@@ -1,3 +1,17 @@
+# Verification 0.82.0
+
+Checked: Chakouri sample exported to .docx; the XML now has the frame on every table (tblBorders single on the 4 sides), the nested name-frame table is 4702 instead of 4747 twips wide with all four sides, both cells of each shared edge agree; LibreOffice renders 2 pages, name frame closed on all four sides, totals block closed at the bottom; tsc clean; no console errors.
+Not checked: real Microsoft Word — the missing lines in the user's screenshot did not appear in LibreOffice even before the change, so the fix is based on how Word resolves borders (cell vs neighbour vs table, nested table clipping) and is NOT confirmed there. Other problems the user mentioned without showing them could not be identified from the screenshot. The same border resolution runs for every table exported to Word (other invoices/documents) and was only looked at on the Chakouri invoice.
+
+---
+
+# Verification 0.81.0
+
+Checked (headless Chromium, request letter): the card shows the subject «طلب توظيف في منصب متصرف إداري» under the name; ✎ opens a prompt prefilled with the current title; the new title appears on the card; it survives editing the document afterwards; an empty title returns to the written name; no console errors; tsc clean.
+Not checked: the subject line for the other kinds (honor, sale, other documents, payslip, invoice, CV) on real data — written from the data model and only type-checked; a request of type «مسابقة» (the type selector was not reachable in my test); the phone layout; Tauri build; backup export/import of the new `docTitle` field (it lives inside the document content like tags and pins).
+
+---
+
 # Verification 0.80.0
 
 Checked (headless Chromium, screenshots of the home page): Neon dark and light at 1300 px, dark at 390 px (2-column tiles, rail labels wrap, no label wider than its button); no console errors; tsc clean. iTech Pen theme (the former Silver & cyan; default style, checked on a fresh browser profile → chrome/dark, listed first and marked current in the picker, a saved «studio» choice is kept; colours sampled from the logo file): dark and light at 1300 px, dark at 390 px, no label wider than its button, no console errors.

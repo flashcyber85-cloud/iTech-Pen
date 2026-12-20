@@ -611,3 +611,5 @@ input.chkn { width: 62px; min-width: 0; padding: 8px 6px; text-align: center; bo
 .work[data-only="1"] .zoombar > * { pointer-events: auto; }
 .work[data-only="1"] #fit { margin: 0 auto; }
 body.pvonly #symDlg { display: none; }
+
+.card small.subj { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.5; }

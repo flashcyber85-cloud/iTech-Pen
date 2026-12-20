@@ -1034,6 +1034,21 @@ const isDraft = (r: Resume) => r.content?.draft === true;
 const draftTxt = (on: boolean) => on ? `✔ ${U('اكتملت الوثيقة', 'Pièce terminée', 'Mark as complete')}` : `📝 ${U('حفظ كغير مكتملة', 'Enregistrer comme incomplète', 'Save as incomplete')}`;
 const kindOf = (r: Resume) => docKind(normalize(r.content));
 /** Documents of the chosen type, pinned ones first (the stored order is kept inside each group). */
+/** Title shown on the cards: the name the person gave to the document (✎), else the name written in it. */
+const docNameOf = (r: Resume) => (typeof r.content?.docTitle === 'string' && r.content.docTitle.trim()) || r.name || L('untitled');
+/** What the document is about, shown under the title (the request's subject, the kind of paper, the invoice number…). */
+function subjectOf(r: Resume): string {
+  const cv = normalize(r.content), kd = docKind(cv), sep = (a: string, b: string) => (b ? `${a} — ${b}` : a), one = (x: string | undefined) => (x ?? '').replace(/\s+/g, ' ').trim();
+  switch (kd) {
+    case 'talab': return one(talabSubject(cv));
+    case 'admin': return sep(adminTitleDefault(cv.admin), one(cv.admin.subject || cv.admin.purpose || cv.admin.item));
+    case 'honor': return sep(tileName('honor'), one(cv.honor.body).slice(0, 70));
+    case 'sale': return sep(tileName('sale'), one(cv.sale.make));
+    case 'pay': return sep(tileName('pay'), one(cv.pay.period));
+    case 'inv': return sep(`${tileName('inv')}${one(cv.inv.no) ? ` N° ${one(cv.inv.no)}` : ''}`, one(cv.inv.client));
+    default: return one(r.role) || tileName('cv');
+  }
+}
 const tagsOf = (r: Resume): string[] => (Array.isArray(r.content?.tags) ? (r.content.tags as unknown[]).filter((x): x is string => typeof x === 'string') : []);
 const visibleDocs = () => resumes.filter(r => typeFilter === 'all' || (typeFilter.startsWith('tag:') ? tagsOf(r).includes(typeFilter.slice(4)) : typeFilter === 'pinned' ? isPinned(r) : typeFilter === 'draft' ? isDraft(r) : typeFilter === 'unpaid' ? kindOf(r) === 'inv' && isUnpaidInv(normalize(r.content).inv) : kindOf(r) === typeFilter)).sort((a, b) => Number(isPinned(b)) - Number(isPinned(a)));
 function filterChips() {
@@ -1074,7 +1089,7 @@ function relTime(iso: string): string {
 }
 const BACKUP_EVERY = 7;
 /** Title shown in the work list: the resume is "CV - name", everything else its own name. */
-const workTitle = (r: Resume) => (kindOf(r) === 'cv' && r.name ? `CV - ${r.name}` : r.name || r.role || L('untitled'));
+const workTitle = (r: Resume) => (typeof r.content?.docTitle === 'string' && r.content.docTitle.trim()) || (kindOf(r) === 'cv' && r.name ? `CV - ${r.name}` : r.name || r.role || L('untitled'));
 function backupCard(): string {
   const last = pref('lastBackup', ''), days = last ? Math.max(0, Math.floor((Date.now() - new Date(last).getTime()) / DAY)) : -1;
   const late = (resumes.length > 0 || getContacts().length > 0) && (days < 0 || days >= BACKUP_EVERY), C = 263.9, frac = days < 0 ? (late ? 1 : 0) : Math.min(1, days / BACKUP_EVERY);
@@ -1128,7 +1143,7 @@ function dashboard(): string {
     + `<aside class="homeside">${daysCard()}${backupCard()}<section class="panel" aria-label="${U('إحصاءات', 'Statistiques', 'Statistics')}"><h3>${U('إحصاءات', 'Statistiques', 'Statistics')}</h3><div class="stats">${stats.map(([n, name]) => `<div><b>${n}</b><small>${name}</small></div>`).join('')}</div></section>${priceCard(U)}</aside></div>`;
 }
 /** "وثائقي": every document, with search and type filters. */
-const docCard = (r: Resume) => `<article class="card" data-id="${esc(r.id)}"><label class="pick" title="${U('تحديد للطباعة', 'Sélectionner pour imprimer', 'Select to print')}"><input type="checkbox" data-pick="${esc(r.id)}"></label><button class="thumb" data-act="open" aria-label="${L('open')}"><span class="scale">${thumbOf(r)}</span></button><b>${isPinned(r) ? '★ ' : ''}${esc(r.name || L('untitled'))}</b>${isDraft(r) ? `<span class="draftbadge">📝 ${U('غير مكتملة', 'Incomplète', 'Incomplete')}</span>` : ''}<small>${esc(r.role)} · ${badgeOf(r)}${tagsOf(r).length ? ` · <span class="tagline">${tagsOf(r).map(g => '#' + esc(g)).join(' ')}</span>` : ''}</small><div class="row"><button class="outline" data-act="open">${L('open')}</button><button class="outline" data-act="tags" title="${U('وسوم', 'Étiquettes', 'Tags')}" aria-label="${U('وسوم', 'Étiquettes', 'Tags')}">🏷</button><button class="outline" data-act="pin" title="${isPinned(r) ? L('unpin') : L('pin')}" aria-label="${isPinned(r) ? L('unpin') : L('pin')}" aria-pressed="${isPinned(r)}">${isPinned(r) ? '★' : '☆'}</button><button class="outline" data-act="cdraft" title="${isDraft(r) ? U('اكتملت الوثيقة', 'Pièce terminée', 'Mark as complete') : U('حفظ كغير مكتملة', 'Enregistrer comme incomplète', 'Save as incomplete')}" aria-pressed="${isDraft(r)}">${isDraft(r) ? '✔' : '📝'}</button><button class="outline" data-act="dup">${L('duplicate')}</button><button class="outline danger" data-act="del">${L('delete')}</button></div></article>`;
+const docCard = (r: Resume) => `<article class="card" data-id="${esc(r.id)}"><label class="pick" title="${U('تحديد للطباعة', 'Sélectionner pour imprimer', 'Select to print')}"><input type="checkbox" data-pick="${esc(r.id)}"></label><button class="thumb" data-act="open" aria-label="${L('open')}"><span class="scale">${thumbOf(r)}</span></button><b>${isPinned(r) ? '★ ' : ''}${esc(docNameOf(r))}</b>${isDraft(r) ? `<span class="draftbadge">📝 ${U('غير مكتملة', 'Incomplète', 'Incomplete')}</span>` : ''}<small class="subj" title="${badgeOf(r)}">${esc(subjectOf(r))}${kindOf(r) === 'cv' ? ` · ${badgeOf(r)}` : ''}${tagsOf(r).length ? ` · <span class="tagline">${tagsOf(r).map(g => '#' + esc(g)).join(' ')}</span>` : ''}</small><div class="row"><button class="outline" data-act="open">${L('open')}</button><button class="outline" data-act="rename" title="${U('تغيير عنوان الوثيقة', 'Renommer le document', 'Rename the document')}" aria-label="${U('تغيير عنوان الوثيقة', 'Renommer le document', 'Rename the document')}">✎</button><button class="outline" data-act="tags" title="${U('وسوم', 'Étiquettes', 'Tags')}" aria-label="${U('وسوم', 'Étiquettes', 'Tags')}">🏷</button><button class="outline" data-act="pin" title="${isPinned(r) ? L('unpin') : L('pin')}" aria-label="${isPinned(r) ? L('unpin') : L('pin')}" aria-pressed="${isPinned(r)}">${isPinned(r) ? '★' : '☆'}</button><button class="outline" data-act="cdraft" title="${isDraft(r) ? U('اكتملت الوثيقة', 'Pièce terminée', 'Mark as complete') : U('حفظ كغير مكتملة', 'Enregistrer comme incomplète', 'Save as incomplete')}" aria-pressed="${isDraft(r)}">${isDraft(r) ? '✔' : '📝'}</button><button class="outline" data-act="dup">${L('duplicate')}</button><button class="outline danger" data-act="del">${L('delete')}</button></div></article>`;
 function docsPage(): string {
   const hasPay = resumes.some(r => kindOf(r) === 'pay');
   return `<div class="home"><div class="homehead"><h1>${U('وثائقي', 'Mes documents', 'My documents')}</h1>${hasPay ? `<button class="outline" data-act="monthbatch">${U('كشوف الشهر دفعة واحدة', 'Fiches du mois en une fois', 'Month payslips at once')}</button>` : ''}<button class="outline" data-act="packs">📁 ${U('حقيبة ملف', 'Pochette de dossier', 'File bag')}</button><button class="outline" data-act="outreg">📒 ${U('سجل الصادر', 'Registre des départs', 'Outgoing register')}</button><button class="outline" data-act="restore">${U('استعادة', 'Restaurer', 'Restore')}</button><button class="outline" data-act="backup">${U('نسخة احتياطية', 'Sauvegarde', 'Backup')}</button></div><input id="search" class="search" placeholder="${L('search')}">${filterChips()}<div class="batchbar" id="batchbar" hidden><b id="batchN"></b><button class="outline" data-act="batchall">${U('تحديد الكل', 'Tout sélectionner', 'Select all')}</button><button class="primary" data-act="batchprint">${U('طباعة المحدد في PDF واحد', 'Imprimer la sélection en un PDF', 'Print selection as one PDF')}</button><button class="outline danger" data-act="batchdel">🗑 ${U('حذف المحدد', 'Supprimer la sélection', 'Delete selection')}</button><button class="outline" data-act="batchclear" aria-label="${L('no')}">✕</button></div>${(() => { const all = visibleDocs(), dr = typeFilter === 'draft' ? [] : all.filter(isDraft), rest = typeFilter === 'draft' ? all : all.filter(r => !isDraft(r)); return (dr.length ? `<section class="draftrow"><h3>📝 ${U('غير مكتملة', 'Incomplètes', 'Incomplete')} (${dr.length})</h3><div class="cards">${dr.map(docCard).join('')}</div></section>` : '') + `<div class="cards">${rest.map(docCard).join('') || (dr.length ? '' : `<p class="muted">${L('empty')}</p>`)}</div>`; })()}</div>`;
@@ -2417,7 +2432,7 @@ function quickSearch() {
   const go = async (fn: () => void) => { close(); if (doc) { await flush(); if (dirty) return; } fn(); };
   const render = () => {
     const q = input.value.trim().toLowerCase();
-    const docsHit: Hit[] = [...resumes].sort((a, b) => (b.updated ?? '').localeCompare(a.updated ?? '')).filter(r => !q || `${r.name} ${r.role} ${kindName(kindOf(r))} ${tagsOf(r).join(' ')}`.toLowerCase().includes(q)).slice(0, q ? 10 : 5).map(r => ({ name: workTitle(r), hint: kindName(kindOf(r)), kind: kindOf(r), run: () => openEditor(r) }));
+    const docsHit: Hit[] = [...resumes].sort((a, b) => (b.updated ?? '').localeCompare(a.updated ?? '')).filter(r => !q || `${docNameOf(r)} ${r.name} ${r.role} ${subjectOf(r)} ${kindName(kindOf(r))} ${tagsOf(r).join(' ')}`.toLowerCase().includes(q)).slice(0, q ? 10 : 5).map(r => ({ name: workTitle(r), hint: kindName(kindOf(r)), kind: kindOf(r), run: () => openEditor(r) }));
     const mk: Hit[] = Object.values(NEW_KIND).filter(k => !q || `${tileName(k)} ${kindName(k)}`.toLowerCase().includes(q) || U('جديد', 'nouveau', 'new').includes(q)).map(k => ({ name: `＋ ${tileName(k)}`, hint: U('وثيقة جديدة', 'nouveau', 'new'), kind: k, run: () => openEditor(undefined, k) }));
     const cmd = (name: string, act: string): Hit => ({ name, hint: U('أمر', 'commande', 'command'), kind: '', run: () => fire(act) });
     const cmds: Hit[] = [cmd(U('نسخة احتياطية الآن', 'Sauvegarder maintenant', 'Back up now'), 'backup'), cmd(U('تبديل الثيم (داكن / فاتح)', 'Changer de thème', 'Toggle theme'), 'theme'), cmd(U('قفل التطبيق', 'Verrouillage de l’application', 'App lock'), 'applock'), cmd(U('سجل الصادر', 'Registre des départs', 'Outgoing register'), 'outreg'), cmd(U('تغيير مظهر الواجهة', 'Changer le style', 'Change interface style'), 'styles'), cmd(U('المحذوفات', 'Corbeille', 'Trash'), 'trash'), cmd(U('وثائقي', 'Mes documents', 'My documents'), 'docs')]
@@ -2643,6 +2658,14 @@ app.addEventListener('click', async e => {
       return;
     }
     if (act === 'batchprint') { await batchPrint([...app.querySelectorAll<HTMLInputElement>('[data-pick]:checked')].map(x => x.dataset.pick!)); return; }
+    if (act === 'rename' && record) {
+      const now = typeof record.content?.docTitle === 'string' ? record.content.docTitle : '';
+      const txt = await askText(U('عنوان الوثيقة في قائمتك (اتركه فارغا للعودة إلى الاسم المكتوب فيها)', 'Titre du document dans votre liste (vide = revenir au nom écrit dedans)', 'Document title in your list (empty = back to the name written in it)'), now || docNameOf(record));
+      if (txt === null) return;
+      const t = txt.trim().slice(0, 160), content: Record<string, unknown> = { ...record.content };
+      if (t && t !== record.name) content.docTitle = t; else delete content.docTitle;
+      const moved: Resume = { ...record, content }; await store.saveResume(moved); resumes = resumes.map(r => (r === record ? moved : r)); home(); return;
+    }
     if (act === 'tags' && record) {
       const now = tagsOf(record).join('، '), txt = await askText(U('الوسوم (افصل بينها بفاصلة)', 'Étiquettes (séparées par une virgule)', 'Tags (separated by commas)'), now);
       if (txt === null) return;
@@ -2875,7 +2898,7 @@ else if (act === 'emptytrash') { if (trashed.length && await ask(L('confirmEmpty
     }
     if (act === 'savetpl') {
       const name = await askText(U('اسم القالب', 'Nom du modèle', 'Template name'), tileName(editKind)); if (!name?.trim()) return;
-      const content = structuredClone(doc.cv) as unknown as Record<string, unknown>; delete content.pinned; delete content.tags; delete content.draft;
+      const content = structuredClone(doc.cv) as unknown as Record<string, unknown>; delete content.pinned; delete content.tags; delete content.draft; delete content.docTitle;
       setTpls([...getTpls(), { id: uid(), name: name.trim(), kind: editKind, content }]); toast(U('حُفظ القالب، تجده في الصفحة الرئيسية', 'Modèle enregistré (page d’accueil)', 'Template saved (on the home page)')); return;
     }
     if (act === 'gofield') {
