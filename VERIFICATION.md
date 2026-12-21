@@ -1,3 +1,10 @@
+# Verification 0.83.0
+
+Checked (against a LOCAL MOCK of the Supabase API written by me, not the real service): sign-up, wrong password message, password mismatch message, sign-in on a second browser profile, lists (e.g. ownWordings) arriving on the second device, a document created on device A appearing on device B, moving a document to the bin on A reaching B (needed a fix: such actions do not change `updated`, so each device now keeps its own change stamps), offline icon ☁✕ when the network is off, «sign out and wipe this device», window look (dark); tsc clean; no console errors.
+NOT checked: the real Supabase server was never reached from my sandbox (no Internet), so the exact server URL (read from a screenshot), the key, the SQL tables/RLS, and the «Confirm email» setting are untested; password reset by e-mail is not implemented (reset in the Supabase dashboard → Authentication → Users, or change it inside the app); restoring a backup merges with the cloud copy; permanent deletion tombstones, images/logos > prefs limits, large accounts, Tauri build and phone were not tested. A free Supabase project pauses after 1 week without activity.
+
+---
+
 # Verification 0.82.0
 
 Checked: Chakouri sample exported to .docx; the XML now has the frame on every table (tblBorders single on the 4 sides), the nested name-frame table is 4702 instead of 4747 twips wide with all four sides, both cells of each shared edge agree; LibreOffice renders 2 pages, name frame closed on all four sides, totals block closed at the bottom; tsc clean; no console errors.

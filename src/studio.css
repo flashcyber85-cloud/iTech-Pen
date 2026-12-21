@@ -613,3 +613,16 @@ input.chkn { width: 62px; min-width: 0; padding: 8px 6px; text-align: center; bo
 body.pvonly #symDlg { display: none; }
 
 .card small.subj { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.5; }
+
+/* online account windows */
+.authdlg { width: min(92vw, 400px); display: grid; gap: 10px; max-height: 92vh; overflow: auto; }
+.authdlg h2, .authdlg h3 { margin: 0; }
+.authdlg .authsub { margin: 0; opacity: .8; }
+.authdlg input { width: 100%; box-sizing: border-box; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line2); background: var(--field, transparent); color: var(--text); font-size: 15px; }
+.authtabs { display: flex; gap: 6px; }
+.authtabs button { flex: 1; padding: 9px; border-radius: 10px; border: 1px solid var(--line2); background: transparent; color: var(--text); cursor: pointer; }
+.authtabs button.on { background: var(--acc); color: #fff; border-color: transparent; }
+.autherr { color: #ff8a8a; min-height: 1.2em; margin: 0; font-size: 14px; }
+.authsrv summary { cursor: pointer; opacity: .7; font-size: 13px; }
+.authsrv input { margin-top: 6px; font-size: 12px; }
+#cloudBtn { min-width: 44px; }

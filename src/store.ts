@@ -39,11 +39,16 @@ const openDb = (): Promise<IDBDatabase | null> => (dbPromise ??= (async () => {
 })());
 const allDb = async (db: IDBDatabase): Promise<Resume[]> => (await req(db.transaction(STORE).objectStore(STORE).getAll())).sort((a: Resume, b: Resume) => (b.updated ?? '').localeCompare(a.updated ?? ''));
 
+/** Set by cloud.ts: told after a document is saved here or permanently deleted, so the online copy follows. */
+export const hooks: { saved: (r: Resume) => void; deleted: (id: string) => void } = { saved: () => {}, deleted: () => {} };
 export const listResumes = async (): Promise<Resume[]> => {
   if (isTauri) return invoke<Resume[]>('list_resumes');
   const db = await openDb(); return db ? allDb(db) : read();
 };
 export const saveResume = async (resume: Resume): Promise<void> => {
+  await saveLocal(resume); try { hooks.saved(resume); } catch { /* sync only */ }
+};
+const saveLocal = async (resume: Resume): Promise<void> => {
   if (isTauri) { await invoke('save_resume', { resume }); return; }
   const db = await openDb();
   try {
@@ -52,6 +57,9 @@ export const saveResume = async (resume: Resume): Promise<void> => {
   } catch (e) { throw friendly(e); }
 };
 export const deleteResume = async (id: string): Promise<void> => {
+  await deleteLocal(id); try { hooks.deleted(id); } catch { /* sync only */ }
+};
+const deleteLocal = async (id: string): Promise<void> => {
   if (isTauri) { await invoke('delete_resume', { id }); return; }
   const db = await openDb();
   if (db) { const tx = db.transaction(STORE, 'readwrite'); tx.objectStore(STORE).delete(id); await done(tx); }

@@ -39,6 +39,7 @@ import { ORDER, TEMPLATES, accent, boldDef, contactRows, docTitle, esc, heading,
 import { matchAd } from './admatch';
 import { Ctx, applySuggestion, isChosen, letterTexts, suggest } from './suggest';
 import * as store from './store';
+import * as cloud from './cloud';
 import { Snap, addSnap, listSnaps } from './history';
 
 loadModels();
@@ -245,6 +246,117 @@ function insertValue(value: string) {
   if (s === null || e2 === null) el.value = el.value ? `${el.value} ${value}` : value; else el.setRangeText(value, s, e2, 'end');
   el.dispatchEvent(new Event('input', { bubbles: true }));
 }
+/* ---------- online account ---------- */
+const cloudMsg = (e: unknown): string => {
+  const c = e instanceof cloud.CloudError ? e.code : '';
+  const m: Record<string, string> = {
+    invalid: U('البريد أو كلمة المرور غير صحيحة', 'E-mail ou mot de passe incorrect', 'Wrong e-mail or password'),
+    exists: U('هذا البريد مسجّل من قبل: اختر «تسجيل الدخول»', 'Cet e-mail existe déjà : choisissez « Se connecter »', 'This e-mail already has an account: choose “Sign in”'),
+    weak: U('كلمة المرور ضعيفة: 6 أحرف على الأقل', 'Mot de passe trop faible : 6 caractères au moins', 'Password too weak: at least 6 characters'),
+    badEmail: U('عنوان البريد غير صالح', 'Adresse e-mail invalide', 'Invalid e-mail address'),
+    network: U('لا يوجد اتصال بالإنترنت أو عنوان الخادم غير صحيح', 'Pas de connexion Internet ou adresse du serveur incorrecte', 'No Internet connection or wrong server address'),
+    rate: U('محاولات كثيرة، انتظر قليلا ثم أعد المحاولة', 'Trop de tentatives, patientez puis réessayez', 'Too many attempts, wait a little and retry'),
+    expired: U('انتهت الجلسة، سجّل الدخول من جديد', 'Session expirée, reconnectez-vous', 'Session expired, sign in again'),
+    disabled: U('إنشاء الحسابات معطّل في الخادم', 'La création de comptes est désactivée sur le serveur', 'Sign-ups are disabled on the server'),
+  };
+  return m[c] ?? (e instanceof Error ? e.message : String(e));
+};
+/** Sign-in / create-account window. Resolves true once signed in (and the first sync is done), false when skipped. */
+function authScreen(allowSkip: boolean): Promise<boolean> {
+  return new Promise(resolve => {
+    document.getElementById('authBox')?.remove();
+    const box = document.body.appendChild(document.createElement('div')); box.className = 'modal'; box.id = 'authBox';
+    let mode: 'in' | 'up' = 'in', busy = false;
+    box.innerHTML = `<div role="dialog" class="authdlg"><h2>☁ iTech Pen</h2><p class="authsub">${U('سجّل الدخول لتجد ملفاتك على أي جهاز', 'Connectez-vous pour retrouver vos fichiers sur tous vos appareils', 'Sign in to find your files on any device')}</p>`
+      + `<div class="authtabs"><button type="button" data-tab="in" class="on">${U('تسجيل الدخول', 'Se connecter', 'Sign in')}</button><button type="button" data-tab="up">${U('إنشاء حساب', 'Créer un compte', 'Create account')}</button></div>`
+      + `<input id="auMail" type="email" dir="ltr" autocomplete="email" placeholder="${U('البريد الإلكتروني', 'E-mail', 'E-mail')}">`
+      + `<input id="auPw" type="password" dir="ltr" autocomplete="current-password" placeholder="${U('كلمة المرور', 'Mot de passe', 'Password')}">`
+      + `<input id="auPw2" type="password" dir="ltr" autocomplete="new-password" hidden placeholder="${U('أعد كتابة كلمة المرور', 'Répétez le mot de passe', 'Repeat the password')}">`
+      + `<p id="auErr" class="autherr" role="alert"></p><button type="button" class="primary" id="auGo">${U('دخول', 'Entrer', 'Sign in')}</button>`
+      + (allowSkip ? `<button type="button" class="outline" id="auSkip">${U('المتابعة بدون حساب (على هذا الجهاز فقط)', 'Continuer sans compte (cet appareil seulement)', 'Continue without an account (this device only)')}</button>` : `<button type="button" class="outline" id="auSkip">${U('إلغاء', 'Annuler', 'Cancel')}</button>`)
+      + `<details class="authsrv"><summary>${U('إعدادات الخادم', 'Réglages du serveur', 'Server settings')}</summary><input id="auUrl" dir="ltr" value="${esc(cloud.serverUrl())}" aria-label="URL"><input id="auKey" dir="ltr" value="${esc(cloud.serverKey())}" aria-label="Key"></details></div>`;
+    const $$ = <T extends HTMLElement>(id: string) => box.querySelector('#' + id) as T;
+    const err = (t: string) => { $$('auErr').textContent = t; };
+    const finish = (v: boolean) => { box.remove(); resolve(v); };
+    const setMode = (m: 'in' | 'up') => {
+      mode = m; err('');
+      box.querySelectorAll<HTMLElement>('[data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === m));
+      $$('auPw2').hidden = m === 'in'; $$<HTMLInputElement>('auPw').autocomplete = m === 'in' ? 'current-password' : 'new-password';
+      $$('auGo').textContent = m === 'in' ? U('دخول', 'Entrer', 'Sign in') : U('إنشاء الحساب', 'Créer le compte', 'Create account');
+    };
+    const go = async () => {
+      if (busy) return;
+      const mail = $$<HTMLInputElement>('auMail').value.trim(), pw = $$<HTMLInputElement>('auPw').value;
+      if (!/^\S+@\S+\.\S+$/.test(mail)) { err(cloudMsg(new cloud.CloudError('', 'badEmail'))); return; }
+      if (pw.length < 6) { err(cloudMsg(new cloud.CloudError('', 'weak'))); return; }
+      if (mode === 'up' && pw !== $$<HTMLInputElement>('auPw2').value) { err(U('كلمتا المرور غير متطابقتين', 'Les mots de passe ne correspondent pas', 'The passwords do not match')); return; }
+      busy = true; const btn = $$<HTMLButtonElement>('auGo'); btn.disabled = true; err('');
+      try {
+        cloud.setServer($$<HTMLInputElement>('auUrl').value, $$<HTMLInputElement>('auKey').value);
+        if (mode === 'up') { if (await cloud.signUp(mail, pw) === 'confirm') { err(U('أُنشئ الحساب. افتح رسالة التأكيد في بريدك ثم سجّل الدخول.', 'Compte créé. Ouvrez le message de confirmation dans votre boîte e-mail puis connectez-vous.', 'Account created. Open the confirmation e-mail, then sign in.')); setMode('in'); busy = false; btn.disabled = false; return; } }
+        else await cloud.signIn(mail, pw);
+        btn.textContent = U('جارٍ تحميل ملفاتك…', 'Chargement de vos fichiers…', 'Loading your files…');
+        const r = await cloud.syncNow();
+        if (!r) {
+          err(`${U('تم الدخول لكن تعذّرت المزامنة: ', 'Connecté, mais la synchronisation a échoué : ', 'Signed in, but the sync failed: ')}${cloud.status().lastError}`);
+          btn.textContent = U('متابعة', 'Continuer', 'Continue'); btn.disabled = false; busy = false; btn.onclick = () => finish(true); return;
+        }
+        localStorage.removeItem('cloud-skip'); finish(true);
+      } catch (e) { err(cloudMsg(e)); btn.disabled = false; busy = false; }
+    };
+    box.addEventListener('click', e => {
+      const t = e.target as HTMLElement;
+      const tab = t.closest<HTMLElement>('[data-tab]'); if (tab) { setMode(tab.dataset.tab as 'in' | 'up'); return; }
+      if (t.closest('#auSkip')) { if (allowSkip) localStorage.setItem('cloud-skip', '1'); finish(false); return; }
+      if (t.closest('#auGo') && !(t.closest('#auGo') as HTMLButtonElement).onclick) void go();
+    });
+    box.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.target as HTMLElement).tagName === 'INPUT' && !(e.target as HTMLElement).closest('.authsrv')) { e.preventDefault(); void go(); } });
+    setTimeout(() => $$('auMail').focus(), 50);
+  });
+}
+const cloudIcon = () => ({ off: '☁', idle: '☁✓', syncing: '☁↻', offline: '☁✕', error: '☁!' })[cloud.status().state];
+const cloudTip = () => {
+  const s = cloud.status(), t = s.lastSync ? new Date(s.lastSync).toLocaleString() : '—';
+  const name = { off: U('بدون حساب', 'Sans compte', 'No account'), idle: U('متزامن', 'Synchronisé', 'Synced'), syncing: U('جارٍ المزامنة…', 'Synchronisation…', 'Syncing…'), offline: U('بلا اتصال: سيُرفع عند عودته', 'Hors ligne : envoi au retour du réseau', 'Offline: will upload when back'), error: U('خطأ في المزامنة', 'Erreur de synchronisation', 'Sync error') }[s.state];
+  return `${U('الحساب السحابي', 'Compte en ligne', 'Online account')}: ${name}${cloud.signedIn() ? ` · ${cloud.email()} · ${t}` : ''}`;
+};
+/** Reload the lists after the account brought newer files (not while a document is open: that one is left alone). */
+async function afterCloudChange() { try { await loadAll(); } catch { /* keep what is shown */ } if (!doc) home(); }
+function cloudDialog() {
+  document.getElementById('cloudBox')?.remove();
+  const box = document.body.appendChild(document.createElement('div')); box.className = 'modal'; box.id = 'cloudBox';
+  const draw = () => {
+    const s = cloud.status();
+    box.innerHTML = `<div role="dialog" class="authdlg"><h3>☁ ${U('حسابي على الإنترنت', 'Mon compte en ligne', 'My online account')}</h3>`
+      + (cloud.signedIn()
+        ? `<p dir="ltr"><b>${esc(cloud.email())}</b></p><p>${esc(cloudTip().split(': ')[1].split(' · ')[0])}${s.lastSync ? ` · ${U('آخر مزامنة', 'dernière synchro', 'last sync')}: ${esc(new Date(s.lastSync).toLocaleString())}` : ''}</p>${s.state === 'error' ? `<p class="autherr" dir="ltr">${esc(s.lastError)}</p>` : ''}`
+          + `<button type="button" class="primary" data-c="sync">${U('مزامنة الآن', 'Synchroniser maintenant', 'Sync now')}</button> <button type="button" class="outline" data-c="pw">${U('تغيير كلمة المرور', 'Changer le mot de passe', 'Change password')}</button>`
+          + `<button type="button" class="outline" data-c="out">${U('تسجيل الخروج (تبقى الملفات في هذا الجهاز)', 'Se déconnecter (les fichiers restent sur cet appareil)', 'Sign out (files stay on this device)')}</button>`
+          + `<button type="button" class="outline" data-c="wipe">${U('خروج ومسح ملفات هذا الجهاز (تبقى في حسابك)', 'Déconnexion et effacement des fichiers de cet appareil (ils restent dans votre compte)', 'Sign out and erase this device’s files (they stay in your account)')}</button>`
+        : `<p>${U('أنت تعمل على هذا الجهاز فقط. سجّل الدخول لتحفظ ملفاتك على الإنترنت وتفتحها من أي جهاز.', 'Vous travaillez sur cet appareil seulement. Connectez-vous pour enregistrer vos fichiers en ligne et les ouvrir partout.', 'You are working on this device only. Sign in to keep your files online and open them anywhere.')}</p><button type="button" class="primary" data-c="login">${U('تسجيل الدخول / إنشاء حساب', 'Se connecter / Créer un compte', 'Sign in / Create account')}</button>`)
+      + `<button type="button" class="outline" data-c="close">${U('إغلاق', 'Fermer', 'Close')}</button></div>`;
+  };
+  draw();
+  box.addEventListener('click', async e => {
+    const c = (e.target as HTMLElement).closest<HTMLElement>('[data-c]')?.dataset.c; if (!c) { if (e.target === box) box.remove(); return; }
+    if (c === 'close') box.remove();
+    else if (c === 'login') { box.remove(); if (await authScreen(false)) await afterCloudChange(); refreshCloudBtn(); }
+    else if (c === 'sync') { const r = await cloud.syncNow(); if (r && (r.pulled || r.removed || r.prefs)) await afterCloudChange(); draw(); toast(r ? U('تمت المزامنة', 'Synchronisation terminée', 'Sync done') : cloudMsg(new Error(cloud.status().lastError))); }
+    else if (c === 'pw') {
+      const pw = await askText(U('كلمة المرور الجديدة (6 أحرف على الأقل)', 'Nouveau mot de passe (6 caractères au moins)', 'New password (at least 6 characters)'));
+      if (pw === null) return; if (pw.length < 6) { toast(cloudMsg(new cloud.CloudError('', 'weak'))); return; }
+      try { await cloud.changePassword(pw); toast(U('تم تغيير كلمة المرور', 'Mot de passe modifié', 'Password changed')); } catch (er) { toast(cloudMsg(er)); }
+    } else if (c === 'out' || c === 'wipe') {
+      if (c === 'wipe' && !await ask(U('سيُمسح كل ما في هذا الجهاز من وثائق وقوائم (تبقى نسخته في حسابك). متابعة؟', 'Tout ce qui est sur cet appareil (documents et listes) sera effacé ; la copie reste dans votre compte. Continuer ?', 'Everything on this device (documents and lists) will be erased; the copy stays in your account. Continue?'))) return;
+      await cloud.signOut(c === 'wipe'); box.remove(); await afterCloudChange(); refreshCloudBtn(); toast(U('تم تسجيل الخروج', 'Déconnecté', 'Signed out'));
+    }
+  });
+}
+function refreshCloudBtn() { const b = document.getElementById('cloudBtn'); if (b) { b.textContent = cloudIcon(); b.title = cloudTip(); b.setAttribute('aria-label', cloudTip()); } }
+cloud.onStatus(refreshCloudBtn);
+cloud.onPulled(() => { void afterCloudChange(); });
+cloud.keepOpen(() => (doc ? [doc.id] : []));
+
 /** Special-characters window: stays open (so several symbols can be inserted) and writes into the field last clicked. */
 function symDialog() {
   document.getElementById('symDlg')?.remove();
@@ -1020,7 +1132,7 @@ function shell(inner: string) {
   app.innerHTML = `<header class="top"><div class="brand"><span class="brandmark" aria-hidden="true">iT</span><b>iTech Pen</b><small class="ver" dir="ltr" title="${U('رقم الإصدار', 'Numéro de version', 'Version number')}">v ${APP_VERSION}</small></div><button type="button" class="outline backbtn" data-act="back" title="${U('الرجوع إلى آخر مكان كنت فيه', 'Retourner au dernier endroit', 'Go back to the last place')}" aria-label="${L('back')}">${ui === 'ar' ? '→' : '←'} ${L('back')}</button>`
     + `<nav class="topnav" aria-label="${U('التنقل الرئيسي', 'Navigation principale', 'Main navigation')}">${nav('home', L('homeBtn'), !doc && view === 'home')}${nav('docs', U('وثائقي', 'Mes documents', 'My documents'), !doc && view === 'docs')}${nav('book', U('سجل الزبائن', 'Carnet de clients', 'Clients book'), !doc && view === 'book')}${nav('files', U('ملفات الشركات والحرفيين', 'Fichiers sociétés et artisans', 'Company and trade files'), !doc && view === 'files')}${nav('trash', U('المحذوفات', 'Corbeille', 'Trash'), !doc && view === 'trash', trashed.length ? `<span class="count">${trashed.length}</span>` : '')}</nav>`
     + `<span class="grow"></span><button type="button" class="qsbtn" data-act="qs" aria-label="${U('بحث سريع', 'Recherche rapide', 'Quick search')}">${ICON_SEARCH}<span>${U('بحث سريع', 'Recherche rapide', 'Quick search')}</span><kbd>Ctrl+K</kbd></button>`
-    + `<button class="outline" id="styleBtn" data-act="styles" title="${U('مظهر الواجهة', 'Style de l’interface', 'Interface style')}" aria-label="${U('مظهر الواجهة', 'Style de l’interface', 'Interface style')}">🎨</button><button class="outline" id="themeBtn" data-act="theme" title="${L('theme')}" aria-label="${L('theme')}"></button><button class="outline" id="lockBtn" data-act="applock" title="${U('قفل التطبيق', 'Verrouillage de l’application', 'App lock')}" aria-label="${U('قفل التطبيق', 'Verrouillage de l’application', 'App lock')}">${hasLock() ? '🔒' : '🔓'}</button><select id="uiLang" aria-label="language">${(['ar', 'fr', 'en'] as Lang[]).map(l => `<option value="${l}" ${l === ui ? 'selected' : ''}>${{ ar: 'العربية', fr: 'Français', en: 'English' }[l]}</option>`).join('')}</select></header>${inner}<main id="page"></main>`;
+    + `<button class="outline" id="cloudBtn" data-act="cloud" title="${cloudTip()}" aria-label="${cloudTip()}">${cloudIcon()}</button><button class="outline" id="styleBtn" data-act="styles" title="${U('مظهر الواجهة', 'Style de l’interface', 'Interface style')}" aria-label="${U('مظهر الواجهة', 'Style de l’interface', 'Interface style')}">🎨</button><button class="outline" id="themeBtn" data-act="theme" title="${L('theme')}" aria-label="${L('theme')}"></button><button class="outline" id="lockBtn" data-act="applock" title="${U('قفل التطبيق', 'Verrouillage de l’application', 'App lock')}" aria-label="${U('قفل التطبيق', 'Verrouillage de l’application', 'App lock')}">${hasLock() ? '🔒' : '🔓'}</button><select id="uiLang" aria-label="language">${(['ar', 'fr', 'en'] as Lang[]).map(l => `<option value="${l}" ${l === ui ? 'selected' : ''}>${{ ar: 'العربية', fr: 'Français', en: 'English' }[l]}</option>`).join('')}</select></header>${inner}<main id="page"></main>`;
   applyTheme();
 }
 const thumbOf = (r: Resume) => (c => ({ talab: renderTalab, honor: renderHonor, sale: renderSale, admin: renderAdmin, pay: renderPay, inv: renderInv, cv: (x: CV) => renderCv(x, r.language) })[docKind(c)](c))(normalize(r.content));
@@ -2643,6 +2755,7 @@ app.addEventListener('click', async e => {
     if (act === 'fmtdef' && doc) { const [sc, key] = [v.slice(0, v.indexOf(':')), v.slice(v.indexOf(':') + 1)]; saveFmtAuto(sc, key, doc.cv[baseOf(sc)]); b.classList.add('on'); toast(L('autoSaved')); return; }
     if (act === 'designdef' && doc) { saveDesignAuto(v, doc.cv[baseOf(v)]); form(); toast(L('autoSaved')); return; }
     if (act === 'designdefclear') { clearAuto(v); form(); toast(L('autoCleared')); return; }
+    if (act === 'cloud') { cloudDialog(); return; }
     if (act === 'styles') { await styleDialog(); return; }
     if (act === 'usetpl') { const tp = getTpls().find(x => x.id === v); if (tp) openEditor(undefined, tp.kind, tp.content); return; }
     if (act === 'deltpl') { if (await ask(U('حذف هذا القالب؟', 'Supprimer ce modèle ?', 'Delete this template?'))) { setTpls(getTpls().filter(x => x.id !== v)); home(); } return; }
@@ -3160,8 +3273,10 @@ function backupReminder() {
 }
 async function start() {
   if (hasLock()) await lockNow(U);
+  if (!cloud.signedIn() && localStorage.getItem('cloud-skip') !== '1') await authScreen(true);
   try { await loadAll(); } catch (e) { toast(String(e)); }
   home();
+  if (cloud.signedIn()) cloud.startAuto();
   setTimeout(backupReminder, 1500);
   setInterval(backupReminder, 10 * 60 * 1000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) backupReminder(); });
