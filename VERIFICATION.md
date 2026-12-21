@@ -1,3 +1,10 @@
+# Verification 0.84.0
+
+Checked (local MOCK of Supabase, not the real service): after turning encryption on, the mock's stored rows no longer contain the document name or list contents (only envelopes + the `__enc` marker); a second device asks for the passphrase after sign-in, rejects a wrong one, accepts the right one and then shows the document and lists; an edit made on that device arrives encrypted and is readable on the first device; turning encryption off re-uploads plain data and removes the marker; tsc clean; no console errors.
+NOT checked: the real Supabase server; the Tauri build; a device left signed in while encryption is turned on elsewhere (it should show an error until the passphrase is entered — only the code path exists); performance with many large documents (PBKDF2 takes about a second on a phone); the encryption design has not been reviewed by a security specialist. Old plain rows are overwritten when encryption is enabled, but the project's database backups (if any) may still contain the earlier plain copies.
+
+---
+
 # Verification 0.83.0
 
 Checked (against a LOCAL MOCK of the Supabase API written by me, not the real service): sign-up, wrong password message, password mismatch message, sign-in on a second browser profile, lists (e.g. ownWordings) arriving on the second device, a document created on device A appearing on device B, moving a document to the bin on A reaching B (needed a fix: such actions do not change `updated`, so each device now keeps its own change stamps), offline icon ☁✕ when the network is off, «sign out and wipe this device», window look (dark); tsc clean; no console errors.

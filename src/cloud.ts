@@ -13,7 +13,7 @@ export const setServer = (u: string, k: string) => {
   if (k.trim() && k.trim() !== DEF_KEY) localStorage.setItem('cloud-key', k.trim()); else localStorage.removeItem('cloud-key');
 };
 
-export type CloudCode = 'invalid' | 'exists' | 'weak' | 'badEmail' | 'network' | 'rate' | 'expired' | 'nosession' | 'http' | 'disabled';
+export type CloudCode = 'invalid' | 'exists' | 'weak' | 'badEmail' | 'network' | 'rate' | 'expired' | 'nosession' | 'http' | 'disabled' | 'enckey';
 export class CloudError extends Error { constructor(msg: string, public code: CloudCode, public status = 0) { super(msg); } }
 
 /* ---------- session ---------- */
@@ -129,6 +129,89 @@ export function mergeValues(local: string, remote: string): string {
   return remote;
 }
 
+/* ---------- optional end-to-end encryption ----------
+ * When switched on, documents and lists are encrypted on the device (AES-GCM, key from a passphrase through PBKDF2) before they are sent,
+ * so the server only stores unreadable envelopes. The passphrase itself is never stored or sent; the derived key stays on each device
+ * and is removed when signing out. A marker row in `prefs` (key `__enc`) tells new devices that a passphrase is needed. */
+const EKEY = 'cloud-ekey', EON = 'cloud-encon', MARK = '__enc';
+const enc8 = new TextEncoder(), dec8 = new TextDecoder();
+const toB64 = (u: Uint8Array) => { let s = ''; u.forEach(b => { s += String.fromCharCode(b); }); return btoa(s); };
+const fromB64 = (t: string) => Uint8Array.from(atob(t), c => c.charCodeAt(0));
+let keyCache: { raw: string; key: CryptoKey } | null = null;
+async function deriveRaw(pass: string, uid: string): Promise<string> {
+  const salt = new Uint8Array(await crypto.subtle.digest('SHA-256', enc8.encode('itech-pen:' + uid)));
+  const base = await crypto.subtle.importKey('raw', enc8.encode(pass.normalize('NFKC')), 'PBKDF2', false, ['deriveBits']);
+  return toB64(new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: 250000 }, base, 256)));
+}
+async function getKey(): Promise<CryptoKey | null> {
+  try {
+    const o = JSON.parse(rawGet.call(localStorage, EKEY) ?? 'null'), s = session();
+    if (!o || !s || o.uid !== s.user.id) return null;
+    const kc = keyCache as { raw: string; key: CryptoKey } | null; if (kc && kc.raw === o.k) return kc.key;
+    const key = await crypto.subtle.importKey('raw', fromB64(o.k), 'AES-GCM', false, ['encrypt', 'decrypt']);
+    keyCache = { raw: o.k, key }; return key;
+  } catch { return null; }
+}
+const dropKey = () => { rawDel.call(localStorage, EKEY); keyCache = null; };
+async function seal(text: string, key: CryptoKey): Promise<{ __enc: 1; iv: string; ct: string }> {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  return { __enc: 1, iv: toB64(iv), ct: toB64(new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, enc8.encode(text)))) };
+}
+async function unseal(env: any, key: CryptoKey | null): Promise<string> {
+  if (!key) throw new CloudError('passphrase needed', 'enckey');
+  try { return dec8.decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: fromB64(env.iv) }, key, fromB64(env.ct))); }
+  catch { throw new CloudError('wrong passphrase', 'enckey'); }
+}
+const isEnv = (v: unknown): v is { __enc: 1; iv: string; ct: string } => !!v && typeof v === 'object' && (v as any).__enc === 1 && typeof (v as any).ct === 'string';
+/** Does the account use encryption? Also keeps the local key honest (removed when the server no longer asks for one). */
+async function encState(): Promise<boolean> {
+  const rows: { value: any }[] = await (await rest(`prefs?select=value&key=eq.${MARK}`)).json();
+  const on = rows.length > 0;
+  if (on) {
+    rawSet.call(localStorage, EON, '1');
+    const k = await getKey();
+    if (k) { try { await unseal(rows[0].value?.check, k); } catch { dropKey(); } }
+  } else { rawDel.call(localStorage, EON); dropKey(); }
+  return on;
+}
+/** True when the account is encrypted and this device does not have the passphrase yet. */
+export async function locked(): Promise<boolean> { return (await encState()) && !(await getKey()); }
+export const encrypted = () => rawGet.call(localStorage, EON) === '1' && !!rawGet.call(localStorage, EKEY);
+/** Enter the passphrase on this device (throws 'enckey' when it is wrong). */
+export async function unlock(pass: string): Promise<void> {
+  const s = session(); if (!s) throw new CloudError('no session', 'nosession');
+  const rows: { value: any }[] = await (await rest(`prefs?select=value&key=eq.${MARK}`)).json();
+  if (!rows.length) { dropKey(); return; }
+  const raw = await deriveRaw(pass, s.user.id), key = await crypto.subtle.importKey('raw', fromB64(raw), 'AES-GCM', false, ['encrypt', 'decrypt']);
+  await unseal(rows[0].value?.check, key);
+  rawSet.call(localStorage, EKEY, JSON.stringify({ uid: s.user.id, k: raw })); rawSet.call(localStorage, EON, '1'); keyCache = null;
+}
+/** Out of the box the stored files are re-sent in the new form (encrypted or plain). */
+async function resendAll() {
+  const key = await getKey(), docs = await store.listResumes();
+  await upsert('docs', await Promise.all(docs.map(r => rowOf(r, key))), 'user_id,id');
+  const rows: object[] = [], st = stamps();
+  for (const k of SYNC_KEYS) { const v: string | null = rawGet.call(localStorage, k); if (v !== null) rows.push({ user_id: session()!.user.id, key: k, value: key ? await seal(v, key) : v, updated_at: iso(st[k] ?? Date.now()) }); }
+  await upsert('prefs', rows, 'user_id,key');
+}
+export async function enableEncryption(pass: string): Promise<void> {
+  const s = session(); if (!s) throw new CloudError('no session', 'nosession');
+  if (pass.length < 8) throw new CloudError('short', 'weak');
+  await syncNow();
+  const raw = await deriveRaw(pass, s.user.id);
+  rawSet.call(localStorage, EKEY, JSON.stringify({ uid: s.user.id, k: raw })); keyCache = null;
+  const key = (await getKey())!;
+  await upsert('prefs', [{ user_id: s.user.id, key: MARK, value: { v: 1, check: await seal('ok', key) }, updated_at: iso(Date.now()) }], 'user_id,key');
+  rawSet.call(localStorage, EON, '1');
+  await resendAll(); setState('idle');
+}
+export async function disableEncryption(): Promise<void> {
+  if (!(await getKey())) throw new CloudError('passphrase needed', 'enckey');
+  await rest(`prefs?key=eq.${MARK}`, { method: 'DELETE' });
+  dropKey(); rawDel.call(localStorage, EON);
+  await resendAll(); setState('idle');
+}
+
 /* ---------- documents ---------- */
 let skipIds: () => string[] = () => [];
 export const keepOpen = (f: () => string[]) => { skipIds = f; };
@@ -136,11 +219,11 @@ export const keepOpen = (f: () => string[]) => { skipIds = f; };
 const dst = (): Record<string, number> => { try { return JSON.parse(rawGet.call(localStorage, 'cloud-dstamps') || '{}'); } catch { return {}; } };
 const setDst = (id: string, t: number) => { const d = dst(); d[id] = t; rawSet.call(localStorage, 'cloud-dstamps', JSON.stringify(d)); };
 const lt = (r: Resume, d = dst()) => Math.max(ms(r.updated) || 0, d[r.id] || 0);
-const rowOf = (r: Resume) => ({ user_id: session()!.user.id, id: r.id, content: r, deleted: false, updated_at: iso(lt(r) || Date.now()) });
+const rowOf = async (r: Resume, key: CryptoKey | null) => ({ user_id: session()!.user.id, id: r.id, content: key ? await seal(JSON.stringify(r), key) : r, deleted: false, updated_at: iso(lt(r) || Date.now()) });
 async function upsert(table: 'docs' | 'prefs', rows: object[], conflict: string) {
   for (let i = 0; i < rows.length; i += 4) await rest(`${table}?on_conflict=${conflict}`, { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify(rows.slice(i, i + 4)) });
 }
-async function syncDocs(): Promise<{ pulled: number; pushed: number; removed: number }> {
+async function syncDocs(key: CryptoKey | null): Promise<{ pulled: number; pushed: number; removed: number }> {
   const local = await store.listResumes(), ds = dst(), lm = new Map(local.map(r => [r.id, r]));
   const remote = await pages<{ id: string; updated_at: string; deleted: boolean }>('docs', 'id,updated_at,deleted'), rm = new Set(remote.map(r => r.id));
   const stampOf = new Map(remote.map(r => [r.id, r.updated_at])), pull: string[] = [], push: Resume[] = [], drop: string[] = [], open = new Set(skipIds());
@@ -158,17 +241,23 @@ async function syncDocs(): Promise<{ pulled: number; pushed: number; removed: nu
     for (let i = 0; i < pull.length; i += 6) {
       const ids = pull.slice(i, i + 6).map(x => `"${x.replace(/"/g, '')}"`).join(',');
       const rows: { id: string; content: Resume; deleted: boolean }[] = await (await rest(`docs?select=id,content,deleted&id=in.(${ids})`)).json();
-      for (const row of rows) if (!row.deleted && row.content && typeof row.content === 'object' && typeof row.content.id === 'string') { await store.saveResume(row.content); setDst(row.content.id, ms(stampOf.get(row.id) || '') || Date.now()); pulled++; }
+      for (const row of rows) {
+        if (row.deleted || !row.content || typeof row.content !== 'object') continue;
+        const c: Resume = isEnv(row.content) ? JSON.parse(await unseal(row.content, key)) : row.content;
+        if (typeof c.id === 'string') { await store.saveResume(c); setDst(c.id, ms(stampOf.get(row.id) || '') || Date.now()); pulled++; }
+      }
     }
     for (const id of drop) await store.deleteResume(id);
   } finally { applying = false; }
-  if (push.length) await upsert('docs', push.map(rowOf), 'user_id,id');
+  if (push.length) await upsert('docs', await Promise.all(push.map(r => rowOf(r, key))), 'user_id,id');
   return { pulled, pushed: push.length, removed: drop.length };
 }
 
 /* ---------- settings ---------- */
-async function syncPrefs(): Promise<{ pulled: number; pushed: number }> {
-  const remote = await pages<{ key: string; value: unknown; updated_at: string }>('prefs', 'key,value,updated_at'), rm = new Map(remote.map(r => [r.key, r]));
+async function syncPrefs(key: CryptoKey | null): Promise<{ pulled: number; pushed: number }> {
+  const remote = await pages<{ key: string; value: unknown; updated_at: string }>('prefs', 'key,value,updated_at');
+  for (const r of remote) if (r.key !== MARK && isEnv(r.value)) r.value = await unseal(r.value, key);
+  const rm = new Map(remote.map(r => [r.key, r]));
   const st = stamps(), push: { key: string; value: string; at: number }[] = [];
   let pulled = 0;
   const apply = (k: string, v: string, at: number) => { applying = true; try { rawSet.call(localStorage, k, v); } finally { applying = false; } st[k] = at; pulled++; };
@@ -188,7 +277,7 @@ async function syncPrefs(): Promise<{ pulled: number; pushed: number }> {
     if (lv !== null) { const at = st[k] ?? Date.now(); st[k] = at; push.push({ key: k, value: lv, at }); }
   }
   putStamps(st);
-  if (push.length) await upsert('prefs', push.map(p => ({ user_id: session()!.user.id, key: p.key, value: p.value, updated_at: iso(p.at) })), 'user_id,key');
+  if (push.length) await upsert('prefs', await Promise.all(push.map(async p => ({ user_id: session()!.user.id, key: p.key, value: key ? await seal(p.value, key) : p.value, updated_at: iso(p.at) }))), 'user_id,key');
   return { pulled, pushed: push.length };
 }
 
@@ -201,7 +290,9 @@ export function syncNow(): Promise<SyncResult | null> {
   return (running ??= (async () => {
     setState('syncing');
     try {
-      const d = await syncDocs(), p = await syncPrefs();
+      const on = await encState(), key = await getKey();
+      if (on && !key) throw new CloudError('passphrase needed', 'enckey');
+      const d = await syncDocs(key), p = await syncPrefs(key);
       lastSync = Date.now(); rawSet.call(localStorage, 'cloud-last', String(lastSync));
       setState('idle');
       const res = { pulled: d.pulled, removed: d.removed, prefs: p.pulled, pushed: d.pushed + p.pushed };
@@ -226,7 +317,9 @@ function flushQueue() {
   const items = Array.from(queued.entries()); queued.clear();
   void (async () => {
     try {
-      const live = items.filter(([, r]) => r).map(([, r]) => rowOf(r as Resume)), gone = items.filter(([, r]) => !r).map(([id]) => ({ user_id: session()!.user.id, id, content: {}, deleted: true, updated_at: iso(Date.now()) }));
+      const on = await encState(), key = await getKey();
+      if (on && !key) throw new CloudError('passphrase needed', 'enckey');
+      const live = await Promise.all(items.filter(([, r]) => r).map(([, r]) => rowOf(r as Resume, key))), gone = items.filter(([, r]) => !r).map(([id]) => ({ user_id: session()!.user.id, id, content: {}, deleted: true, updated_at: iso(Date.now()) }));
       if (live.length) await upsert('docs', live, 'user_id,id');
       if (gone.length) await upsert('docs', gone, 'user_id,id');
       if (state === 'offline' || state === 'error') setState('idle');
@@ -253,7 +346,7 @@ export function startAuto() {
 export async function signOut(wipe: boolean): Promise<void> {
   const tk = session()?.access_token;
   if (tk) { try { await fetch(`${serverUrl()}/auth/v1/logout`, { method: 'POST', headers: { apikey: serverKey(), Authorization: `Bearer ${tk}` } }); } catch { /* offline: the local sign-out is what counts */ } }
-  putSession(null); queued.clear(); clearTimeout(docTimer); clearTimeout(prefTimer);
+  putSession(null); queued.clear(); clearTimeout(docTimer); clearTimeout(prefTimer); dropKey(); rawDel.call(localStorage, EON);
   if (wipe) {
     applying = true;
     try {

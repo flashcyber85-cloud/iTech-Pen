@@ -257,6 +257,7 @@ const cloudMsg = (e: unknown): string => {
     network: U('لا يوجد اتصال بالإنترنت أو عنوان الخادم غير صحيح', 'Pas de connexion Internet ou adresse du serveur incorrecte', 'No Internet connection or wrong server address'),
     rate: U('محاولات كثيرة، انتظر قليلا ثم أعد المحاولة', 'Trop de tentatives, patientez puis réessayez', 'Too many attempts, wait a little and retry'),
     expired: U('انتهت الجلسة، سجّل الدخول من جديد', 'Session expirée, reconnectez-vous', 'Session expired, sign in again'),
+    enckey: U('العبارة السرية غير صحيحة أو غير مُدخلة', 'Phrase secrète incorrecte ou absente', 'Passphrase wrong or missing'),
     disabled: U('إنشاء الحسابات معطّل في الخادم', 'La création de comptes est désactivée sur le serveur', 'Sign-ups are disabled on the server'),
   };
   return m[c] ?? (e instanceof Error ? e.message : String(e));
@@ -295,6 +296,11 @@ function authScreen(allowSkip: boolean): Promise<boolean> {
         cloud.setServer($$<HTMLInputElement>('auUrl').value, $$<HTMLInputElement>('auKey').value);
         if (mode === 'up') { if (await cloud.signUp(mail, pw) === 'confirm') { err(U('أُنشئ الحساب. افتح رسالة التأكيد في بريدك ثم سجّل الدخول.', 'Compte créé. Ouvrez le message de confirmation dans votre boîte e-mail puis connectez-vous.', 'Account created. Open the confirmation e-mail, then sign in.')); setMode('in'); busy = false; btn.disabled = false; return; } }
         else await cloud.signIn(mail, pw);
+        while (await cloud.locked()) {
+          const p = await askText(U('حسابك مشفّر. اكتب العبارة السرية لفتح ملفاتك على هذا الجهاز', 'Votre compte est chiffré. Saisissez la phrase secrète pour ouvrir vos fichiers sur cet appareil', 'Your account is encrypted. Enter the passphrase to open your files on this device'), '', true);
+          if (p === null) { await cloud.signOut(false); err(U('أُلغي الدخول: العبارة السرية مطلوبة', 'Connexion annulée : phrase secrète requise', 'Sign-in cancelled: the passphrase is required')); busy = false; btn.disabled = false; return; }
+          try { await cloud.unlock(p); } catch (e2) { err(cloudMsg(e2)); }
+        }
         btn.textContent = U('جارٍ تحميل ملفاتك…', 'Chargement de vos fichiers…', 'Loading your files…');
         const r = await cloud.syncNow();
         if (!r) {
@@ -331,6 +337,8 @@ function cloudDialog() {
       + (cloud.signedIn()
         ? `<p dir="ltr"><b>${esc(cloud.email())}</b></p><p>${esc(cloudTip().split(': ')[1].split(' · ')[0])}${s.lastSync ? ` · ${U('آخر مزامنة', 'dernière synchro', 'last sync')}: ${esc(new Date(s.lastSync).toLocaleString())}` : ''}</p>${s.state === 'error' ? `<p class="autherr" dir="ltr">${esc(s.lastError)}</p>` : ''}`
           + `<button type="button" class="primary" data-c="sync">${U('مزامنة الآن', 'Synchroniser maintenant', 'Sync now')}</button> <button type="button" class="outline" data-c="pw">${U('تغيير كلمة المرور', 'Changer le mot de passe', 'Change password')}</button>`
+          + (s.state === 'error' && s.lastError === 'enckey' ? `<button type="button" class="primary" data-c="unlock">${U('إدخال العبارة السرية', 'Saisir la phrase secrète', 'Enter the passphrase')}</button>` : '')
+          + (cloud.encrypted() ? `<p>🔒 ${U('التشفير الكامل مفعّل: الخادم لا يرى محتوى ملفاتك.', 'Chiffrement intégral actif : le serveur ne voit pas vos fichiers.', 'End-to-end encryption is on: the server cannot read your files.')}</p><button type="button" class="outline" data-c="encoff">${U('إيقاف التشفير', 'Désactiver le chiffrement', 'Turn encryption off')}</button>` : `<button type="button" class="outline" data-c="enc">🔒 ${U('تفعيل التشفير الكامل (اختياري)', 'Activer le chiffrement intégral (facultatif)', 'Turn on end-to-end encryption (optional)')}</button>`)
           + `<button type="button" class="outline" data-c="out">${U('تسجيل الخروج (تبقى الملفات في هذا الجهاز)', 'Se déconnecter (les fichiers restent sur cet appareil)', 'Sign out (files stay on this device)')}</button>`
           + `<button type="button" class="outline" data-c="wipe">${U('خروج ومسح ملفات هذا الجهاز (تبقى في حسابك)', 'Déconnexion et effacement des fichiers de cet appareil (ils restent dans votre compte)', 'Sign out and erase this device’s files (they stay in your account)')}</button>`
         : `<p>${U('أنت تعمل على هذا الجهاز فقط. سجّل الدخول لتحفظ ملفاتك على الإنترنت وتفتحها من أي جهاز.', 'Vous travaillez sur cet appareil seulement. Connectez-vous pour enregistrer vos fichiers en ligne et les ouvrir partout.', 'You are working on this device only. Sign in to keep your files online and open them anywhere.')}</p><button type="button" class="primary" data-c="login">${U('تسجيل الدخول / إنشاء حساب', 'Se connecter / Créer un compte', 'Sign in / Create account')}</button>`)
@@ -346,6 +354,17 @@ function cloudDialog() {
       const pw = await askText(U('كلمة المرور الجديدة (6 أحرف على الأقل)', 'Nouveau mot de passe (6 caractères au moins)', 'New password (at least 6 characters)'));
       if (pw === null) return; if (pw.length < 6) { toast(cloudMsg(new cloud.CloudError('', 'weak'))); return; }
       try { await cloud.changePassword(pw); toast(U('تم تغيير كلمة المرور', 'Mot de passe modifié', 'Password changed')); } catch (er) { toast(cloudMsg(er)); }
+    } else if (c === 'enc') {
+      if (!await ask(U('تحذير: إن نسيت العبارة السرية ضاعت ملفاتك المحفوظة على الإنترنت نهائياً ولا يمكن لأحد استعادتها (تبقى النسخة المحلية في الأجهزة المفتوحة). متابعة؟', 'Attention : si vous oubliez la phrase secrète, vos fichiers en ligne sont perdus définitivement (les copies locales des appareils ouverts restent). Continuer ?', 'Warning: if you forget the passphrase your online files are lost for good (local copies on open devices remain). Continue?'))) return;
+      const p1 = await askText(U('اختر عبارة سرية (8 أحرف على الأقل)', 'Choisissez une phrase secrète (8 caractères au moins)', 'Choose a passphrase (at least 8 characters)'), '', true); if (p1 === null) return;
+      const p2 = await askText(U('أعد كتابة العبارة السرية', 'Répétez la phrase secrète', 'Repeat the passphrase'), '', true); if (p2 === null) return;
+      if (p1 !== p2) { toast(U('العبارتان غير متطابقتين', 'Les phrases ne correspondent pas', 'The passphrases do not match')); return; }
+      try { await cloud.enableEncryption(p1); toast(U('تم تفعيل التشفير', 'Chiffrement activé', 'Encryption on')); } catch (er) { toast(er instanceof cloud.CloudError && er.code === 'weak' ? U('العبارة قصيرة: 8 أحرف على الأقل', 'Phrase trop courte : 8 caractères', 'Passphrase too short: 8 characters') : cloudMsg(er)); }
+      draw();
+    } else if (c === 'encoff') { try { await cloud.disableEncryption(); toast(U('أُوقف التشفير', 'Chiffrement désactivé', 'Encryption off')); } catch (er) { toast(cloudMsg(er)); } draw();
+    } else if (c === 'unlock') {
+      const p = await askText(U('العبارة السرية', 'Phrase secrète', 'Passphrase'), '', true); if (p === null) return;
+      try { await cloud.unlock(p); await cloud.syncNow(); await afterCloudChange(); } catch (er) { toast(cloudMsg(er)); } draw();
     } else if (c === 'out' || c === 'wipe') {
       if (c === 'wipe' && !await ask(U('سيُمسح كل ما في هذا الجهاز من وثائق وقوائم (تبقى نسخته في حسابك). متابعة؟', 'Tout ce qui est sur cet appareil (documents et listes) sera effacé ; la copie reste dans votre compte. Continuer ?', 'Everything on this device (documents and lists) will be erased; the copy stays in your account. Continue?'))) return;
       await cloud.signOut(c === 'wipe'); box.remove(); await afterCloudChange(); refreshCloudBtn(); toast(U('تم تسجيل الخروج', 'Déconnecté', 'Signed out'));
@@ -2375,10 +2394,10 @@ function tplsBlock(): string {
   const l = getTpls(); if (!l.length) return '';
   return `<section class="tpls" aria-label="${U('قوالبي', 'Mes modèles', 'My templates')}"><h3>${U('قوالبي', 'Mes modèles', 'My templates')}</h3>${l.map(x => `<span class="tplchip" style="--c:${KIND_COLOR[x.kind]}"><button type="button" data-act="usetpl" data-v="${esc(x.id)}" title="${U('وثيقة جديدة من هذا القالب', 'Nouveau document depuis ce modèle', 'New document from this template')}">${esc(x.name)}</button><button type="button" data-act="deltpl" data-v="${esc(x.id)}" aria-label="${L('delete')}">✕</button></span>`).join('')}</section>`;
 }
-function askText(message: string, value = ''): Promise<string | null> {
+function askText(message: string, value = '', secret = false): Promise<string | null> {
   return new Promise(resolve => {
     const box = document.body.appendChild(document.createElement('div')); box.className = 'modal';
-    box.innerHTML = `<div role="dialog"><p>${esc(message)}</p><input class="textin" type="text" value="${esc(value)}" autocomplete="off"><div class="btns"><button class="primary" data-v="1">${L('yes')}</button><button class="outline" data-v="">${L('no')}</button></div></div>`;
+    box.innerHTML = `<div role="dialog"><p>${esc(message)}</p><input class="textin" type="${secret ? 'password' : 'text'}" value="${esc(value)}" autocomplete="off"><div class="btns"><button class="primary" data-v="1">${L('yes')}</button><button class="outline" data-v="">${L('no')}</button></div></div>`;
     const input = box.querySelector('input')!, done = (ok: boolean) => { const v = input.value; box.remove(); resolve(ok ? v : null); };
     box.addEventListener('click', e => { const b = (e.target as HTMLElement).closest('button'); if (b) done(!!b.dataset.v); });
     box.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); done(true); } else if (e.key === 'Escape') done(false); });
