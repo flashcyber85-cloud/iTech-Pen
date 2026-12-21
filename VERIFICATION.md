@@ -1,3 +1,10 @@
+# Verification 0.85.0
+
+Checked in the browser (mock server switched off so the last-sync time could be aged): 1 day → no banner; 3 days → banner + ring 3/6; 5 days → amber ring 5/6 and amber ☁; 8 days → red 6/6 and red ☁; the dialog shows the ring and the «open Supabase site» button, which opens a new tab (the sandbox blocks supabase.com so the page itself was not loaded); tsc clean.
+NOT checked: the new Rust command `open_url` (src-tauri/src/lib.rs) was never compiled — no crates available offline — so the desktop build may need a small fix; the button falls back to window.open if the command fails. Whether merely opening the Supabase site counts as database activity for the 7-day rule is unknown: the ring resets on a successful sync from the app, not on visiting the site.
+
+---
+
 # Verification 0.84.0
 
 Checked (local MOCK of Supabase, not the real service): after turning encryption on, the mock's stored rows no longer contain the document name or list contents (only envelopes + the `__enc` marker); a second device asks for the passphrase after sign-in, rejects a wrong one, accepts the right one and then shows the document and lists; an edit made on that device arrives encrypted and is readable on the first device; turning encryption off re-uploads plain data and removes the marker; tsc clean; no console errors.

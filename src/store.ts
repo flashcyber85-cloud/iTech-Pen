@@ -86,3 +86,9 @@ const restoreResumes = async (backup: string): Promise<void> => {
   // One transaction: clear and fill, or nothing changes.
   try { const tx = db.transaction(STORE, 'readwrite'); const s = tx.objectStore(STORE); s.clear(); for (const r of parsed.resumes) s.put(r); await done(tx); } catch (e) { throw friendly(e); }
 };
+
+/** Open an address in the system browser (desktop app) or a new tab (web). */
+export async function openUrl(url: string): Promise<void> {
+  if (isTauri) { try { await invoke('open_url', { url }); return; } catch { /* fall through */ } }
+  window.open(url, '_blank', 'noopener');
+}

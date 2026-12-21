@@ -328,6 +328,21 @@ const cloudTip = () => {
 };
 /** Reload the lists after the account brought newer files (not while a document is open: that one is left alone). */
 async function afterCloudChange() { try { await loadAll(); } catch { /* keep what is shown */ } if (!doc) home(); }
+/** Six-day ring: one segment fills per day without a successful sync; the 7th day is when a free Supabase project may be paused. */
+function keepRing(size = 64): string {
+  const d = cloud.idleDays(); if (d === null) return '';
+  const n = Math.min(6, d), col = n >= 6 ? '#ff5a5a' : n >= 4 ? '#ffb020' : '#3ddc97', R = 18, C = 22;
+  const pt = (a: number) => `${(C + R * Math.cos(a * Math.PI / 180)).toFixed(2)} ${(C + R * Math.sin(a * Math.PI / 180)).toFixed(2)}`;
+  const arcs = Array.from({ length: 6 }, (_, i) => `<path d="M${pt(-90 + i * 60 + 4)} A${R} ${R} 0 0 1 ${pt(-90 + i * 60 + 56)}" fill="none" stroke="${i < n ? col : 'currentColor'}" stroke-opacity="${i < n ? 1 : 0.2}" stroke-width="5" stroke-linecap="round"/>`).join('');
+  return `<svg class="keepring" width="${size}" height="${size}" viewBox="0 0 44 44" role="img" aria-label="${d}/6">${arcs}<text x="22" y="26" text-anchor="middle" font-size="12" font-weight="700" fill="currentColor">${Math.min(d, 6)}/6</text></svg>`;
+}
+const keepText = () => {
+  const d = cloud.idleDays(); if (d === null) return '';
+  return d >= 7 ? U('مرّ 7 أيام أو أكثر بلا مزامنة: قد يكون المشروع المجاني على Supabase قد أُوقف. افتح الموقع واضغط Resume project إن لزم.', '7 jours ou plus sans synchronisation : le projet Supabase gratuit est peut-être en pause. Ouvrez le site et cliquez sur Resume project si besoin.', '7+ days without a sync: the free Supabase project may be paused. Open the site and click Resume project if needed.')
+    : d >= 4 ? U(`مرّ ${d} أيام بلا مزامنة: افتح التطبيق مع الإنترنت أو زر موقع Supabase قبل اليوم السابع.`, `${d} jours sans synchronisation : ouvrez l’app en ligne ou visitez Supabase avant le 7e jour.`, `${d} days without a sync: open the app online or visit Supabase before day 7.`)
+    : U('آخر مزامنة ناجحة حديثة. تمتلئ الدائرة يوماً بعد يوم حتى اليوم السادس.', 'Dernière synchronisation récente. L’anneau se remplit jour après jour jusqu’au 6e jour.', 'Last sync is recent. The ring fills one day at a time up to day 6.');
+};
+const keepBanner = () => { const d = cloud.idleDays(); return d !== null && d >= 3 ? `<div class="keepbar" data-lv="${d >= 6 ? 3 : d >= 4 ? 2 : 1}">${keepRing(44)}<span>${esc(keepText())}</span><button type="button" class="outline" data-act="supa">☁ supabase.com</button></div>` : ''; };
 function cloudDialog() {
   document.getElementById('cloudBox')?.remove();
   const box = document.body.appendChild(document.createElement('div')); box.className = 'modal'; box.id = 'cloudBox';
@@ -335,7 +350,7 @@ function cloudDialog() {
     const s = cloud.status();
     box.innerHTML = `<div role="dialog" class="authdlg"><h3>☁ ${U('حسابي على الإنترنت', 'Mon compte en ligne', 'My online account')}</h3>`
       + (cloud.signedIn()
-        ? `<p dir="ltr"><b>${esc(cloud.email())}</b></p><p>${esc(cloudTip().split(': ')[1].split(' · ')[0])}${s.lastSync ? ` · ${U('آخر مزامنة', 'dernière synchro', 'last sync')}: ${esc(new Date(s.lastSync).toLocaleString())}` : ''}</p>${s.state === 'error' ? `<p class="autherr" dir="ltr">${esc(s.lastError)}</p>` : ''}`
+        ? `<p dir="ltr"><b>${esc(cloud.email())}</b></p><div class="keeprow">${keepRing()}<span>${esc(keepText())}</span></div><button type="button" class="outline" data-c="supa">🌐 ${U('فتح موقع Supabase في المتصفح', 'Ouvrir le site Supabase', 'Open the Supabase site in the browser')}</button><p>${esc(cloudTip().split(': ')[1].split(' · ')[0])}${s.lastSync ? ` · ${U('آخر مزامنة', 'dernière synchro', 'last sync')}: ${esc(new Date(s.lastSync).toLocaleString())}` : ''}</p>${s.state === 'error' ? `<p class="autherr" dir="ltr">${esc(s.lastError)}</p>` : ''}`
           + `<button type="button" class="primary" data-c="sync">${U('مزامنة الآن', 'Synchroniser maintenant', 'Sync now')}</button> <button type="button" class="outline" data-c="pw">${U('تغيير كلمة المرور', 'Changer le mot de passe', 'Change password')}</button>`
           + (s.state === 'error' && s.lastError === 'enckey' ? `<button type="button" class="primary" data-c="unlock">${U('إدخال العبارة السرية', 'Saisir la phrase secrète', 'Enter the passphrase')}</button>` : '')
           + (cloud.encrypted() ? `<p>🔒 ${U('التشفير الكامل مفعّل: الخادم لا يرى محتوى ملفاتك.', 'Chiffrement intégral actif : le serveur ne voit pas vos fichiers.', 'End-to-end encryption is on: the server cannot read your files.')}</p><button type="button" class="outline" data-c="encoff">${U('إيقاف التشفير', 'Désactiver le chiffrement', 'Turn encryption off')}</button>` : `<button type="button" class="outline" data-c="enc">🔒 ${U('تفعيل التشفير الكامل (اختياري)', 'Activer le chiffrement intégral (facultatif)', 'Turn on end-to-end encryption (optional)')}</button>`)
@@ -348,6 +363,7 @@ function cloudDialog() {
   box.addEventListener('click', async e => {
     const c = (e.target as HTMLElement).closest<HTMLElement>('[data-c]')?.dataset.c; if (!c) { if (e.target === box) box.remove(); return; }
     if (c === 'close') box.remove();
+    else if (c === 'supa') void store.openUrl('https://supabase.com/dashboard');
     else if (c === 'login') { box.remove(); if (await authScreen(false)) await afterCloudChange(); refreshCloudBtn(); }
     else if (c === 'sync') { const r = await cloud.syncNow(); if (r && (r.pulled || r.removed || r.prefs)) await afterCloudChange(); draw(); toast(r ? U('تمت المزامنة', 'Synchronisation terminée', 'Sync done') : cloudMsg(new Error(cloud.status().lastError))); }
     else if (c === 'pw') {
@@ -371,7 +387,7 @@ function cloudDialog() {
     }
   });
 }
-function refreshCloudBtn() { const b = document.getElementById('cloudBtn'); if (b) { b.textContent = cloudIcon(); b.title = cloudTip(); b.setAttribute('aria-label', cloudTip()); } }
+function refreshCloudBtn() { const b = document.getElementById('cloudBtn'); if (b) { const dd = cloud.idleDays(); b.dataset.warn = dd !== null && dd >= 6 ? '2' : dd !== null && dd >= 4 ? '1' : ''; b.textContent = cloudIcon(); b.title = cloudTip(); b.setAttribute('aria-label', cloudTip()); } }
 cloud.onStatus(refreshCloudBtn);
 cloud.onPulled(() => { void afterCloudChange(); });
 cloud.keepOpen(() => (doc ? [doc.id] : []));
@@ -1268,7 +1284,7 @@ function dashboard(): string {
   const tile = (k: string, act: string, wide = false) => `<button type="button" class="tile${wide ? ' wide' : ''}" style="--c:${KIND_COLOR[k]}" data-act="${act}"><span class="tic">${KIND_ICON[k]}</span><b>${tileName(k)}</b></button>`;
   const row = (r: Resume) => `<button type="button" class="workrow" style="--c:${KIND_COLOR[kindOf(r)]}" data-act="open" data-id="${esc(r.id)}"><i></i><b>${esc(workTitle(r))}</b><span>${tileName(kindOf(r))}</span><span>${relTime(r.updated)}</span></button>`;
   const stats: [number, string][] = [[resumes.length, U('وثائق', 'Documents', 'Documents')], [getContacts().length, U('زبائن', 'Clients', 'Clients')], [resumes.filter(isPinned).length, U('مثبّتة', 'Épinglés', 'Pinned')]];
-  return `<div class="home2"><div class="homemain"><h1>${U('مرحباً، ماذا نكتب اليوم؟', 'Bonjour, que rédigeons-nous aujourd’hui ?', 'Hello, what shall we write today?')}</h1><p class="sub">${U('اختر نوع الوثيقة وابدأ، أو تابع من حيث توقفت.', 'Choisissez un type de document pour commencer, ou reprenez là où vous vous êtes arrêté.', 'Pick a document type to start, or continue where you left off.')}</p>`
+  return `<div class="home2"><div class="homemain"><h1>${U('مرحباً، ماذا نكتب اليوم؟', 'Bonjour, que rédigeons-nous aujourd’hui ?', 'Hello, what shall we write today?')}</h1>${keepBanner()}<p class="sub">${U('اختر نوع الوثيقة وابدأ، أو تابع من حيث توقفت.', 'Choisissez un type de document pour commencer, ou reprenez là où vous vous êtes arrêté.', 'Pick a document type to start, or continue where you left off.')}</p>`
     + `<div class="tiles">${tile('cv', 'new', true)}${tile('talab', 'newtalab')}${tile('honor', 'newhonor')}${tile('sale', 'newsale')}${tile('admin', 'newadmin')}${tile('pay', 'newpay')}${tile('inv', 'newinv')}${tile('chk', 'newchk')}<button type="button" class="tile wide" style="--c:#14b8a6" data-act="packs"><span class="tic">📁</span><b>${U('حقيبة ملف', 'Pochette de dossier', 'File bag')}</b></button></div>`
     + `${tplsBlock()}<section class="panel worklist" aria-label="${U('متابعة العمل', 'Suivi du travail', 'Recent work')}"><div class="workhead"><h3>${U('متابعة العمل', 'Suivi du travail', 'Recent work')}</h3>${resumes.length ? `<button type="button" class="linkbtn" data-act="docs">${U('عرض الكل', 'Tout afficher', 'View all')}</button>` : ''}</div>${recent.map(row).join('') || `<div class="workempty">${L('empty')}</div>`}</section></div>`
     + `<aside class="homeside">${daysCard()}${backupCard()}<section class="panel" aria-label="${U('إحصاءات', 'Statistiques', 'Statistics')}"><h3>${U('إحصاءات', 'Statistiques', 'Statistics')}</h3><div class="stats">${stats.map(([n, name]) => `<div><b>${n}</b><small>${name}</small></div>`).join('')}</div></section>${priceCard(U)}</aside></div>`;
@@ -2775,6 +2791,7 @@ app.addEventListener('click', async e => {
     if (act === 'designdef' && doc) { saveDesignAuto(v, doc.cv[baseOf(v)]); form(); toast(L('autoSaved')); return; }
     if (act === 'designdefclear') { clearAuto(v); form(); toast(L('autoCleared')); return; }
     if (act === 'cloud') { cloudDialog(); return; }
+    if (act === 'supa') { void store.openUrl('https://supabase.com/dashboard'); return; }
     if (act === 'styles') { await styleDialog(); return; }
     if (act === 'usetpl') { const tp = getTpls().find(x => x.id === v); if (tp) openEditor(undefined, tp.kind, tp.content); return; }
     if (act === 'deltpl') { if (await ask(U('حذف هذا القالب؟', 'Supprimer ce modèle ?', 'Delete this template?'))) { setTpls(getTpls().filter(x => x.id !== v)); home(); } return; }

@@ -626,3 +626,13 @@ body.pvonly #symDlg { display: none; }
 .authsrv summary { cursor: pointer; opacity: .7; font-size: 13px; }
 .authsrv input { margin-top: 6px; font-size: 12px; }
 #cloudBtn { min-width: 44px; }
+
+/* Supabase keep-alive ring */
+.keeprow { display: flex; gap: 12px; align-items: center; }
+.keeprow span { font-size: 13px; opacity: .9; }
+.keepbar { display: flex; gap: 12px; align-items: center; padding: 10px 14px; margin: 10px 0; border-radius: 14px; border: 1px solid var(--line2); background: color-mix(in srgb, var(--card) 85%, transparent); flex-wrap: wrap; }
+.keepbar span { flex: 1; min-width: 180px; font-size: 14px; }
+.keepbar[data-lv="2"] { border-color: #ffb020; }
+.keepbar[data-lv="3"] { border-color: #ff5a5a; }
+#cloudBtn[data-warn="1"] { color: #ffb020; }
+#cloudBtn[data-warn="2"] { color: #ff5a5a; }

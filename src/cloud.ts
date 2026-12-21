@@ -102,6 +102,8 @@ let state: CloudState = signedIn() ? 'idle' : 'off', lastError = '', lastSync = 
 const listeners = new Set<() => void>();
 export const onStatus = (f: () => void) => { listeners.add(f); };
 const setState = (s: CloudState, err = '') => { state = s; lastError = err; listeners.forEach(f => { try { f(); } catch { /* ui only */ } }); };
+/** Whole days since the last successful sync with the server (null when signed out or never synced). */
+export const idleDays = (): number | null => (signedIn() && lastSync ? Math.floor((Date.now() - lastSync) / 86400000) : null);
 export const status = () => ({ state: signedIn() ? state : ('off' as CloudState), lastSync, lastError });
 
 /* ---------- which local settings go to the account ---------- */

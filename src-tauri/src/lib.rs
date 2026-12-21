@@ -168,6 +168,22 @@ fn restore_backup(app: tauri::AppHandle, backup: String) -> Result<usize, String
     Ok(count)
 }
 
+/// Opens the Supabase site in the system browser. Only supabase.com addresses are accepted.
+#[tauri::command]
+fn open_url(url: String) -> Result<(), String> {
+    if !(url == "https://supabase.com" || url.starts_with("https://supabase.com/")) { return Err("address not allowed".into()); }
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        std::process::Command::new("cmd").args(["/C", "start", "", &url]).creation_flags(0x0800_0000).spawn().map_err(|e| e.to_string())?;
+    }
+    #[cfg(target_os = "macos")]
+    { std::process::Command::new("open").arg(&url).spawn().map_err(|e| e.to_string())?; }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    { std::process::Command::new("xdg-open").arg(&url).spawn().map_err(|e| e.to_string())?; }
+    Ok(())
+}
+
 pub fn run() {
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
@@ -175,7 +191,8 @@ pub fn run() {
             list_resumes,
             delete_resume,
             export_backup,
-            restore_backup
+            restore_backup,
+            open_url
         ])
         .run(tauri::generate_context!())
         .expect("failed to start iTech Pen");
