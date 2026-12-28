@@ -1,3 +1,10 @@
+# Verification 0.85.1
+
+Checked by script on the real rendering code (`renderAdmin`, screen and Word variants, Arabic and French): for each of the 16 types of «other documents» and each of their fields (88 fields × 2 languages × screen / Word), turning on the field's bold button adds bold to the document (352 checks, all pass); no invisible marker characters are left in the output; and with nothing bold, the output (screen and Word, 4 page designs, with some fields empty) and the default text box are identical to version 0.85.0 for single-line values.
+NOT checked: the app itself in a browser or the Tauri build (no npm packages offline); the look of the bold text in Word and in a printed PDF, only the generated HTML.
+
+---
+
 # Verification 0.85.0
 
 Checked in the browser (mock server switched off so the last-sync time could be aged): 1 day → no banner; 3 days → banner + ring 3/6; 5 days → amber ring 5/6 and amber ☁; 8 days → red 6/6 and red ☁; the dialog shows the ring and the «open Supabase site» button, which opens a new tab (the sandbox blocks supabase.com so the page itself was not loaded); tsc clean.

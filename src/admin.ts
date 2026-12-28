@@ -69,7 +69,7 @@ export const ADMIN_MULTI = new Set(['x.shop', 'x.duties']);
 
 type Ctx = {
   dl: AL; v: Record<string, string>; fa: boolean; fb: boolean; fc: boolean; fd: boolean;
-  person: (side: Side) => string; s: (key: string) => string; d: (key: string) => string; amount: (key: string, wordsKey: string) => [string, string];
+  person: (side: Side) => string; /** value of an optional field inside its own mark ('' when empty); html = escaped for a paragraph block */ m: (key: string, html?: boolean) => string; s: (key: string) => string; d: (key: string) => string; amount: (key: string, wordsKey: string) => [string, string];
 };
 type Spec = {
   name: L3; note: L3; title: Record<AL, string>;
@@ -117,7 +117,7 @@ export const ADMIN: Record<AType, Spec> = {
     sign: [role('a', ['الموكِّل', 'الموكِّلة'], ['Le mandant', 'La mandante']), role('b', ['الوكيل', 'الوكيلة'], ['Le mandataire', 'La mandataire'])],
     closing: { ar: 'وقد حررت هذا التفويض ليُستعمل في حدود ما يسمح به القانون.', fr: 'Fait pour servir et valoir ce que de droit.' },
     build: c => {
-      const validity = c.v.validity?.trim();
+      const validity = c.m('validity');
       return c.dl === 'fr' ? [
         lead(c, ['', ''], ['Je soussigné, Monsieur :', 'Je soussignée, Madame :']), { t: 'p', html: c.person('a') },
         { t: 'p', html: `<b>Donne pouvoir, par la présente, à ${gen(c, 'b', 'Monsieur', 'Madame')} :</b>` }, { t: 'p', html: c.person('b') },
@@ -175,10 +175,10 @@ export const ADMIN: Record<AType, Spec> = {
     closing: { ar: 'وأمضي هذا التصريح للإدلاء به عند الحاجة القانونية.', fr: 'Je signe la présente déclaration pour servir et valoir ce que de droit.' },
     build: c => c.dl === 'fr' ? [
       lead(c, ['', ''], ['Je soussigné, Monsieur :', 'Je soussignée, Madame :']), { t: 'p', html: c.person('a') },
-      { t: 'text', plain: `Je déclare sur l’honneur avoir perdu le document suivant : ${c.s('item')}, n° ${c.s('itemNo')}, délivré le ${c.d('itemDate')} par ${c.s('itemPlace')}, le ${c.d('when')} à ${c.s('where')}.\nMalgré mes recherches, je ne l’ai pas retrouvé. La présente déclaration est établie en vue de ${c.v.goal?.trim() || 'obtenir un duplicata'}.` },
+      { t: 'text', plain: `Je déclare sur l’honneur avoir perdu le document suivant : ${c.s('item')}, n° ${c.s('itemNo')}, délivré le ${c.d('itemDate')} par ${c.s('itemPlace')}, le ${c.d('when')} à ${c.s('where')}.\nMalgré mes recherches, je ne l’ai pas retrouvé. La présente déclaration est établie en vue de ${c.m('goal') || 'obtenir un duplicata'}.` },
     ] : [
       lead(c, ['أنا الممضي أسفله السيد:', 'أنا الممضية أسفله السيدة:'], ['', '']), { t: 'p', html: c.person('a') },
-      { t: 'text', plain: `أصرح بشرفي أنني فقدت الوثيقة التالية: ${c.s('item')} رقم ${c.s('itemNo')}، الصادرة بتاريخ ${c.d('itemDate')} عن ${c.s('itemPlace')}، وذلك بتاريخ ${c.d('when')} ب${c.s('where')}.\nولم أعثر عليها رغم البحث عنها، وقد حررت هذا التصريح من أجل ${c.v.goal?.trim() || 'استخراج نسخة جديدة منها'}.` },
+      { t: 'text', plain: `أصرح بشرفي أنني فقدت الوثيقة التالية: ${c.s('item')} رقم ${c.s('itemNo')}، الصادرة بتاريخ ${c.d('itemDate')} عن ${c.s('itemPlace')}، وذلك بتاريخ ${c.d('when')} ب${c.s('where')}.\nولم أعثر عليها رغم البحث عنها، وقد حررت هذا التصريح من أجل ${c.m('goal') || 'استخراج نسخة جديدة منها'}.` },
     ],
   },
 
@@ -199,11 +199,11 @@ export const ADMIN: Record<AType, Spec> = {
     build: c => c.dl === 'fr' ? [
       lead(c, ['', ''], ['Je soussigné, Monsieur :', 'Je soussignée, Madame :']), { t: 'p', html: c.person('a') },
       { t: 'p', html: `<b>À :</b> ${c.s('to')}` }, { t: 'p', html: `<b>Objet :</b> Plainte contre ${c.s('against')}` },
-      { t: 'text', plain: `Je viens par la présente porter plainte contre ${c.s('against')}, pour les faits suivants :\n${c.v.facts?.trim() || c.s('facts')}\nEn conséquence, je sollicite de votre haute bienveillance : ${c.s('requests')}.` },
+      { t: 'text', plain: `Je viens par la présente porter plainte contre ${c.s('against')}, pour les faits suivants :\n${c.m('facts') || c.s('facts')}\nEn conséquence, je sollicite de votre haute bienveillance : ${c.s('requests')}.` },
     ] : [
       lead(c, ['أنا الممضي أسفله السيد:', 'أنا الممضية أسفله السيدة:'], ['', '']), { t: 'p', html: c.person('a') },
       { t: 'p', html: `<b>إلى:</b> ${c.s('to')}` }, { t: 'p', html: `<b>الموضوع:</b> شكوى ضد ${c.s('against')}` },
-      { t: 'text', plain: `أتقدم إليكم بهذه الشكوى ضد ${c.s('against')}، للأسباب والوقائع التالية:\n${c.v.facts?.trim() || c.s('facts')}\nلذلك ألتمس من سيادتكم: ${c.s('requests')}.` },
+      { t: 'text', plain: `أتقدم إليكم بهذه الشكوى ضد ${c.s('against')}، للأسباب والوقائع التالية:\n${c.m('facts') || c.s('facts')}\nلذلك ألتمس من سيادتكم: ${c.s('requests')}.` },
     ],
   },
 
@@ -225,7 +225,7 @@ export const ADMIN: Record<AType, Spec> = {
     sign: [{ who: 'b', role: c => c.v.signerTitle?.trim() || (c.dl === 'ar' ? (c.fb ? 'المديرة' : 'المدير') : c.fb ? 'La Directrice' : 'Le Directeur') }],
     closing: { ar: '', fr: '' },
     build: c => {
-      const end = c.v.endDate ? c.d('endDate') : '', pos = c.s('position'), con = c.v.contract?.trim(), org = c.s('org'), ttl = c.v.signerTitle?.trim() || (c.dl === 'ar' ? '....................' : '....................');
+      const end = c.v.endDate ? c.d('endDate') : '', pos = c.s('position'), con = c.m('contract'), org = c.s('org'), ttl = c.m('signerTitle', true) || DOTS;
       return c.dl === 'fr' ? [
         lead(c, ['', ''], ['Je soussigné, Monsieur :', 'Je soussignée, Madame :'], 'b'),
         { t: 'p', html: `${c.person('b').replace(/\.$/, '')}, en qualité de ${ttl} de ${org}, atteste que :` }, { t: 'p', html: c.person('a') },
@@ -254,7 +254,7 @@ export const ADMIN: Record<AType, Spec> = {
     sign: [role('a', ['المستلِم', 'المستلِمة'], ['Le bénéficiaire', 'La bénéficiaire']), role('b', ['الدافع', 'الدافعة'], ['Le payeur', 'La payeuse'])],
     closing: { ar: 'وقد حررت هذا الوصل إثباتاً لذلك.', fr: 'Le présent reçu est établi pour servir et valoir ce que de droit.' },
     build: c => {
-      const [fig, words] = c.amount('amount', 'amountWords'), mode = c.v.mode?.trim();
+      const [fig, words] = c.amount('amount', 'amountWords'), mode = c.m('mode');
       return c.dl === 'fr' ? [
         lead(c, ['', ''], ['Je soussigné, Monsieur :', 'Je soussignée, Madame :']), { t: 'p', html: c.person('a') },
         { t: 'text', plain: `Reconnais avoir reçu de ${gen(c, 'b', 'Monsieur', 'Madame')} ${c.s('bName')} la somme de ${fig} DA (${words}) ${mode || 'en espèces'}, en règlement de : ${c.s('reason')}.` },
@@ -287,7 +287,7 @@ export const ADMIN: Record<AType, Spec> = {
     sign: [role('a', ['المؤجِّر', 'المؤجِّرة'], ['Le bailleur', 'La bailleresse']), role('b', ['المستأجِر', 'المستأجِرة'], ['Le locataire', 'La locataire'])],
     closing: { ar: 'حُرر هذا العقد في نسختين، بيد كل طرف نسخة، بعد قراءته والموافقة على جميع بنوده.', fr: 'Fait en deux exemplaires originaux, un pour chaque partie, après lecture et approbation de toutes les clauses.' },
     build: c => {
-      const [rent, words] = c.amount('rent', 'rentWords'), dep = groupDigits(c.v.deposit ?? '');
+      const [rent, words] = c.amount('rent', 'rentWords'), depN = groupDigits(c.v.deposit ?? ''), dep = depN ? MK('deposit', depN) : '';
       return c.dl === 'fr' ? [
         { t: 'p', html: '<b>Entre les soussignés :</b>' },
         { t: 'p', html: `<b>Le bailleur :</b> ${c.person('a')}` }, { t: 'p', html: `<b>Le locataire :</b> ${c.person('b')}` },
@@ -295,7 +295,7 @@ export const ADMIN: Record<AType, Spec> = {
         { t: 'text', plain: [
           `Article 1 : Le bailleur donne en location au locataire le bien suivant : ${c.s('property')} (adresse : ${c.s('location')}), à usage exclusivement ${c.s('usage')}.`,
           `Article 2 : La location est consentie pour une durée de ${c.s('duration')} à compter du ${c.d('startDate')} ; elle peut être renouvelée par accord écrit des parties.`,
-          `Article 3 : Le loyer est fixé à ${rent} DA (${words}) ${c.v.period?.trim() || 'par mois'}, payable ${c.v.payDay?.trim() || 'avant le 5 de chaque mois'}.`,
+          `Article 3 : Le loyer est fixé à ${rent} DA (${words}) ${c.m('period') || 'par mois'}, payable ${c.m('payDay') || 'avant le 5 de chaque mois'}.`,
           `Article 4 : ${dep ? `Le locataire verse à la signature un dépôt de garantie de ${dep} DA, restitué à la fin du contrat après constat de l’état des lieux.` : 'Aucun dépôt de garantie n’est versé à la signature du présent contrat.'}`,
           'Article 5 : Le locataire s’engage à entretenir le bien loué et à l’utiliser conformément à sa destination ; la sous-location et la cession du bail sont interdites sans l’accord écrit du bailleur.',
           'Article 6 : Les charges d’eau, d’électricité et de gaz sont à la charge du locataire pendant toute la durée de la location.',
@@ -309,7 +309,7 @@ export const ADMIN: Record<AType, Spec> = {
         { t: 'text', plain: [
           `المادة 1: يؤجّر الطرف الأول للطرف الثاني: ${c.s('property')} (العنوان: ${c.s('location')})، لاستعماله في ${c.s('usage')} فقط.`,
           `المادة 2: مدة الإيجار ${c.s('duration')}، تبدأ من ${c.d('startDate')}، وتُجدَّد باتفاق كتابي بين الطرفين.`,
-          `المادة 3: بدل الإيجار ${rent} دج (${words}) ${c.v.period?.trim() || 'شهرياً'}، يدفعه المستأجر ${c.v.payDay?.trim() || 'قبل اليوم الخامس من كل شهر'}.`,
+          `المادة 3: بدل الإيجار ${rent} دج (${words}) ${c.m('period') || 'شهرياً'}، يدفعه المستأجر ${c.m('payDay') || 'قبل اليوم الخامس من كل شهر'}.`,
           `المادة 4: ${dep ? `دفع المستأجر عند التوقيع مبلغ ${dep} دج ضماناً، يُسترجع عند نهاية العقد بعد معاينة العين المؤجَّرة.` : 'لم يُدفع أي ضمان عند توقيع هذا العقد.'}`,
           'المادة 5: يلتزم المستأجر بالمحافظة على العين المؤجَّرة واستعمالها فيما خُصصت له، ولا يجوز له التأجير من الباطن أو التنازل عن الإيجار إلا بموافقة كتابية من المؤجر.',
           'المادة 6: يتحمل المستأجر فواتير الماء والكهرباء والغاز طوال مدة الإيجار.',
@@ -343,7 +343,7 @@ export const ADMIN: Record<AType, Spec> = {
     sign: [{ who: 'b', role: c => c.v.ownerRole?.trim() || (c.dl === 'ar' ? 'صاحب المحل' : 'Le propriétaire') }],
     closing: { ar: '', fr: '' },
     build: c => {
-      const end = c.v.endDate ? c.d('endDate') : '', pos = c.s('position'), con = c.v.contract?.trim(), role = c.v.ownerRole?.trim(), shop = c.v.shop?.trim(), addr = c.v.shopAddr?.trim(), reg = c.v.reg?.trim(), nif = c.v.nif?.trim(), soc = c.v.social?.trim(), note = c.v.note?.trim();
+      const end = c.v.endDate ? c.d('endDate') : '', pos = c.s('position'), con = c.m('contract'), role = c.m('ownerRole', true), shop = c.m('shop', true), addr = c.m('shopAddr', true), reg = c.m('reg', true), nif = c.m('nif', true), soc = c.m('social'), note = c.m('note');
       const regTxt = [reg, nif ? (c.dl === 'fr' ? `NIF : ${nif}` : `رقم التعريف الجبائي: ${nif}`) : ''].filter(Boolean).join(c.dl === 'fr' ? ', ' : '، ');
       return c.dl === 'fr' ? [
         lead(c, ['', ''], ['Je soussigné, Monsieur :', 'Je soussignée, Madame :'], 'b'),
@@ -380,8 +380,9 @@ export const ADMIN: Record<AType, Spec> = {
     sign: [{ who: 'b', role: c => (c.dl === 'ar' ? ['الطبيب', 'الطبيبة'] : ['Le docteur', 'La doctoresse'])[c.fb ? 1 : 0] }],
     closing: { ar: '', fr: '' },
     build: c => {
-      const end = c.v.endDate ? c.d('endDate') : '', pos = c.s('position'), con = c.v.contract?.trim(), role = c.v.docRole?.trim(), addr = c.v.proAddr?.trim(), reg = c.v.reg?.trim(), place = c.v.workplace?.trim(), soc = c.v.social?.trim(), note = c.v.note?.trim();
-      const duties = (c.v.duties ?? '').split(/\n/).map(x => x.trim()).filter(Boolean).join(c.dl === 'fr' ? ', ' : '، ');
+      // Every value is in its field mark (c.m), so the B / U / size bar of each field in «Document details» works.
+      const end = c.v.endDate ? c.d('endDate') : '', pos = c.s('position'), con = c.m('contract'), role = c.m('docRole', true), addr = c.m('proAddr', true), reg = c.m('reg', true), place = c.m('workplace'), soc = c.m('social'), note = c.m('note');
+      const duties = (c.v.duties ?? '').split(/\n/).map(x => x.trim()).filter(Boolean).map(x => MK('duties', x)).join(c.dl === 'fr' ? ', ' : '، ');
       return c.dl === 'fr' ? [
         lead(c, ['', ''], ['Je soussigné, Docteur :', 'Je soussignée, Docteur :'], 'b'),
         { t: 'p', html: `${c.person('b').replace(/\.$/, '')}${role ? `, ${role}` : ''}${addr ? `, adresse professionnelle : ${addr}` : ''}${reg ? ` (${reg})` : ''}, atteste que :` }, { t: 'p', html: c.person('a') },
@@ -414,10 +415,10 @@ export const ADMIN: Record<AType, Spec> = {
       const [fig, words] = c.amount('amount', 'amountWords');
       return c.dl === 'fr' ? [
         lead(c, ['', ''], ['Je soussigné, Monsieur :', 'Je soussignée, Madame :']), { t: 'p', html: c.person('a') },
-        { t: 'text', plain: `Reconnais devoir à ${gen(c, 'b', 'Monsieur', 'Madame')} ${c.s('bName')} la somme de ${fig} DA (${words}), au titre de : ${c.s('reason')}.\nJe m’engage à la rembourser ${c.v.repay?.trim() || 'à la première demande du créancier'}.` },
+        { t: 'text', plain: `Reconnais devoir à ${gen(c, 'b', 'Monsieur', 'Madame')} ${c.s('bName')} la somme de ${fig} DA (${words}), au titre de : ${c.s('reason')}.\nJe m’engage à la rembourser ${c.m('repay') || 'à la première demande du créancier'}.` },
       ] : [
         lead(c, ['أنا الممضي أسفله السيد:', 'أنا الممضية أسفله السيدة:'], ['', '']), { t: 'p', html: c.person('a') },
-        { t: 'text', plain: `أقر وأعترف بأنني ${gen(c, 'a', 'مدين', 'مدينة')} ${gen(c, 'b', 'للسيد', 'للسيدة')}: ${c.s('bName')} بمبلغ قدره: ${fig} دج (${words})، وذلك بسبب: ${c.s('reason')}.\nوألتزم بتسديده ${c.v.repay?.trim() || 'عند أول طلب من الدائن'}.` },
+        { t: 'text', plain: `أقر وأعترف بأنني ${gen(c, 'a', 'مدين', 'مدينة')} ${gen(c, 'b', 'للسيد', 'للسيدة')}: ${c.s('bName')} بمبلغ قدره: ${fig} دج (${words})، وذلك بسبب: ${c.s('reason')}.\nوألتزم بتسديده ${c.m('repay') || 'عند أول طلب من الدائن'}.` },
       ];
     },
   },
@@ -438,7 +439,7 @@ export const ADMIN: Record<AType, Spec> = {
     sign: [role('a', ['الدائن (المُبرِئ)', 'الدائنة (المُبرِئة)'], ['Le créancier', 'La créancière']), role('b', ['المدين (المُبرَأ)', 'المدينة (المُبرَأة)'], ['Le débiteur', 'La débitrice'])],
     closing: { ar: 'وقد حررت هذه المخالصة إثباتاً لذلك.', fr: 'La présente décharge est établie pour servir et valoir ce que de droit.' },
     build: c => {
-      const has = !!c.v.amount?.trim(), [fig, words] = has ? c.amount('amount', 'amountWords') : ['', ''], how = c.v.settle?.trim();
+      const has = !!c.v.amount?.trim(), [fig, words] = has ? c.amount('amount', 'amountWords') : ['', ''], how = c.m('settle');
       return c.dl === 'fr' ? [
         lead(c, ['', ''], ['Je soussigné, Monsieur :', 'Je soussignée, Madame :']), { t: 'p', html: c.person('a') },
         { t: 'text', plain: `Déclare avoir reçu de ${gen(c, 'b', 'Monsieur', 'Madame')} ${c.s('bName')} ${has ? `la somme de ${fig} DA (${words})` : 'la totalité de ce qui m’était dû'}${how ? ` ${how}` : ''}, au titre de : ${c.s('reason')}.\nEn conséquence, je le/la décharge entièrement et définitivement de toute dette envers moi, et je renonce à toute réclamation à ce sujet.` },
@@ -469,7 +470,7 @@ export const ADMIN: Record<AType, Spec> = {
     sign: [role('a', ['صاحب العمل', 'صاحبة العمل'], ['L’employeur', 'L’employeuse']), role('b', ['العامل', 'العاملة'], ['Le salarié', 'La salariée'])],
     closing: { ar: '', fr: '' },
     build: c => {
-      const [fig, words] = c.amount('wage', 'wageWords'), pd = c.v.payDay?.trim();
+      const [fig, words] = c.amount('wage', 'wageWords'), pd = c.m('payDay');
       return c.dl === 'fr' ? [
         { t: 'p', html: '<b>Entre les soussignés :</b>' },
         { t: 'p', html: `<b>L’employeur :</b> ${c.person('a')}` }, { t: 'p', html: `<b>Le salarié :</b> ${c.person('b')}` },
@@ -516,11 +517,11 @@ export const ADMIN: Record<AType, Spec> = {
     build: c => c.dl === 'fr' ? [
       lead(c, ['', ''], ['Je soussigné, Monsieur :', 'Je soussignée, Madame :']), { t: 'p', html: c.person('a') },
       { t: 'p', html: `<b>À :</b> ${c.person('b')}` }, { t: 'p', html: `<b>Objet :</b> Mise en demeure` },
-      { t: 'text', plain: `Par la présente, je vous mets en demeure d’assurer : ${c.s('subject')}.\nLes faits sont les suivants :\n${c.v.facts?.trim() || c.s('facts')}\nJe vous accorde un délai de ${c.s('deadline')} à compter de la réception de cette lettre. Passé ce délai, ${c.s('consequence')}.` },
+      { t: 'text', plain: `Par la présente, je vous mets en demeure d’assurer : ${c.s('subject')}.\nLes faits sont les suivants :\n${c.m('facts') || c.s('facts')}\nJe vous accorde un délai de ${c.s('deadline')} à compter de la réception de cette lettre. Passé ce délai, ${c.s('consequence')}.` },
     ] : [
       lead(c, ['أنا الممضي أسفله السيد:', 'أنا الممضية أسفله السيدة:'], ['', '']), { t: 'p', html: c.person('a') },
       { t: 'p', html: `<b>إلى:</b> ${c.person('b')}` }, { t: 'p', html: '<b>الموضوع:</b> إعذار' },
-      { t: 'text', plain: `أعذركم بموجب هذه الرسالة من أجل: ${c.s('subject')}.\nوذلك للوقائع التالية:\n${c.v.facts?.trim() || c.s('facts')}\nوأمهلكم أجلاً قدره ${c.s('deadline')} من تاريخ استلام هذا الإعذار، وإلا ${c.s('consequence')}.` },
+      { t: 'text', plain: `أعذركم بموجب هذه الرسالة من أجل: ${c.s('subject')}.\nوذلك للوقائع التالية:\n${c.m('facts') || c.s('facts')}\nوأمهلكم أجلاً قدره ${c.s('deadline')} من تاريخ استلام هذا الإعذار، وإلا ${c.s('consequence')}.` },
     ],
   },
 
@@ -544,10 +545,10 @@ export const ADMIN: Record<AType, Spec> = {
       const has = !!c.v.amount?.trim(), [fig, words] = has ? c.amount('amount', 'amountWords') : ['', ''];
       return c.dl === 'fr' ? [
         lead(c, ['', ''], ['Je soussigné, Monsieur :', 'Je soussignée, Madame :']), { t: 'p', html: c.person('a') },
-        { t: 'text', plain: `Me porte caution de ${gen(c, 'b', 'Monsieur', 'Madame')} ${c.s('bName')}${c.v.to?.trim() ? ` envers ${c.s('to')}` : ''}, pour : ${c.s('obligation')}${has ? `, dans la limite de ${fig} DA (${words})` : ''}.\nJe m’engage à exécuter cette obligation en cas de défaillance du cautionné ; ma caution reste valable ${c.v.duration?.trim() || 'jusqu’à l’extinction de l’obligation'}.` },
+        { t: 'text', plain: `Me porte caution de ${gen(c, 'b', 'Monsieur', 'Madame')} ${c.s('bName')}${c.v.to?.trim() ? ` envers ${c.s('to')}` : ''}, pour : ${c.s('obligation')}${has ? `, dans la limite de ${fig} DA (${words})` : ''}.\nJe m’engage à exécuter cette obligation en cas de défaillance du cautionné ; ma caution reste valable ${c.m('duration') || 'jusqu’à l’extinction de l’obligation'}.` },
       ] : [
         lead(c, ['أنا الممضي أسفله السيد:', 'أنا الممضية أسفله السيدة:'], ['', '']), { t: 'p', html: c.person('a') },
-        { t: 'text', plain: `أتعهد بكفالة ${gen(c, 'b', 'السيد', 'السيدة')}: ${c.s('bName')}${c.v.to?.trim() ? ` لفائدة ${c.s('to')}` : ''}، في: ${c.s('obligation')}${has ? `، في حدود مبلغ ${fig} دج (${words})` : ''}.\nوألتزم بالوفاء بهذا الالتزام في حال تخلف المكفول عنه، وتبقى كفالتي سارية ${c.v.duration?.trim() || 'إلى غاية انقضاء الالتزام'}.` },
+        { t: 'text', plain: `أتعهد بكفالة ${gen(c, 'b', 'السيد', 'السيدة')}: ${c.s('bName')}${c.v.to?.trim() ? ` لفائدة ${c.s('to')}` : ''}، في: ${c.s('obligation')}${has ? `، في حدود مبلغ ${fig} دج (${words})` : ''}.\nوألتزم بالوفاء بهذا الالتزام في حال تخلف المكفول عنه، وتبقى كفالتي سارية ${c.m('duration') || 'إلى غاية انقضاء الالتزام'}.` },
       ];
     },
   },
@@ -588,7 +589,7 @@ export const ADMIN: Record<AType, Spec> = {
     sign: [role('c', ['الشاهد الأول', 'الشاهدة الأولى'], ['Premier témoin', 'Premier témoin']), role('d', ['الشاهد الثاني', 'الشاهدة الثانية'], ['Deuxième témoin', 'Deuxième témoin']), role('a', ['المعني بالأمر', 'المعنية بالأمر'], ['L’intéressé', 'L’intéressée'])],
     closing: { ar: 'حُررت هذه الشهادة وسُلّمت للمعني بالأمر للإدلاء بها عند الحاجة، وهذا ما شهدنا به.', fr: 'La présente attestation est établie et remise à l’intéressé(e) pour servir et valoir ce que de droit.' },
     build: c => {
-      const wage = groupDigits(c.v.wage ?? ''), has = !!c.v.startDate;
+      const wageN = groupDigits(c.v.wage ?? ''), wage = wageN ? MK('wage', wageN) : '', has = !!c.v.startDate;
       return witnessBlocks(c, c.dl === 'fr'
         ? `${c.fa ? 'Elle' : 'Il'} travaille à la journée, à titre occasionnel, en tant que ${c.fa ? 'journalière' : 'journalier'} dans le domaine de : ${c.s('trade')}, chez différents employeurs et sans contrat de travail permanent${has ? `, depuis le ${c.d('startDate')}` : ''}${wage ? `, pour une rémunération journalière approximative de ${wage} DA` : ''}.\nLa présente attestation est établie pour être utilisée dans le cadre de : ${c.s('usedFor')}.`
         : `${gen(c, 'a', 'يعمل', 'تعمل')} ${gen(c, 'a', 'عاملاً يومياً', 'عاملة يومية')} في مجال: ${c.s('trade')}، بصفة غير دائمة ولدى أصحاب عمل مختلفين، ولا ${gen(c, 'a', 'يتوفر', 'تتوفر')} على عقد عمل دائم${has ? `، وذلك منذ ${c.d('startDate')}` : ''}${wage ? `، بأجر يومي تقريبي قدره ${wage} دج` : ''}.\nوقد حررنا هذه الشهادة لاستعمالها في: ${c.s('usedFor')}.`);
@@ -655,7 +656,11 @@ function context(cv: CV): Ctx {
   };
   return {
     dl, v, fa: v.aFemale, fb: v.bFemale, fc: v.cFemale, fd: v.dFemale, person,
-    s: key => MK(key, or(v[key])), d: key => MK(key, date(v[key])),
+    // Optional value: '' when empty, else the text in its field mark. One mark per line, because the text is split into lines
+    // before the marks are read (a mark must never span a line break).
+    m: (key, html = false) => { const x = v[key]?.trim(); return x ? x.split(/\n/).map(l => l.trim()).filter(Boolean).map(l => MK(key, html ? esc(l) : l)).join(html ? ' ' : '\n') : ''; },
+    // Several lines (area fields): one mark per line, never a mark across a line break.
+    s: key => or(v[key]).split(/\n/).map(l => l.trim()).filter(Boolean).map(l => MK(key, l)).join('\n') || MK(key, DOTS), d: key => MK(key, date(v[key])),
     amount: (key, wordsKey) => { const n = v[key]; return [MK(key, groupDigits(n ?? '') || DOTS), MK(wordsKey, v[wordsKey]?.trim() || dinarsInWords(n ?? '', dl) || DOTS)]; },
   };
 }
