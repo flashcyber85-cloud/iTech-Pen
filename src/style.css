@@ -115,3 +115,4 @@ button,input,select,textarea{font:inherit;color:inherit}button{cursor:pointer}[h
 #cbook input{width:100%;box-sizing:border-box;padding:7px;border:1px solid #dde3ec;border-radius:8px;background:#fff;font:inherit}.cbrow{display:grid;grid-template-columns:1fr 1.4fr auto;gap:5px}
 
 @media(max-width:600px){#cbook{inset-inline:8px;bottom:8px;width:auto;max-height:55vh}}
+.m-navy{border-top-width:1px;border-inline-start-width:44px}.m-navy i:first-child{background:#fdb83e;width:50%}

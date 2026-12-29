@@ -522,3 +522,11 @@ Android build removed after these checks; type-check and the browser tests were 
 Checked (headless Chromium, esbuild bundle, strict `tsc` with stubbed Tauri API): both table templates in Arabic (RTL) and French, with and without photo; all 22 templates render without errors; typed birth date (JJ/MM/AAAA, invalid dates flagged, stored as ISO, survives reload); crop dialog (preset, drag, zoom, apply, re-crop, cancel) with the saved photo matching the chosen ratio; bold overrides in preview and in the Word export; font choice in preview and Word export; data saved by 0.4.0 still opens.
 
 Not checked: `npm install`, `vite build`, `tauri build`, Windows packages, Android APK, real devices, touch dragging in the crop dialog on a phone, printing to PDF, Word output opened in Microsoft Word, how each font looks on a device that does not have it.
+
+
+## Verification 0.86.0 — navy & gold template
+
+- Rendered in headless Chrome (fr / en / ar, with and without photo, round / square, custom colours, bold overrides, 2-page flow) and compared with the supplied design.
+- Regression: render output of templates 0–21 is byte-identical to 0.85.1 (3 languages × 22 templates).
+- `tsc` reports no new errors in render.ts / model.ts / i18n.ts / main.ts.
+- Not run: the real app in a browser/Tauri (node_modules not installed here), and a real Word file opened in Word.

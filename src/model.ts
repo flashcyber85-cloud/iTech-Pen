@@ -5,7 +5,7 @@ export type Kind = 'text' | 'entries' | 'levels' | 'tags';
 export type Section = { id: string; type: string; title: string; text: string; items: Item[]; open: boolean };
 export type Letter = { company: string; recipient: string; position: string; city: string; date: string; subject: string; body: string };
 export type JobApp = { company: string; position: string; date: string; status: string; note: string };
-export type Design = { template: number; color: string; font: string; size: number; spacing: number; line: number; margin: number; shape: string; dates: string; photoW: number; photoH: number; tone: number };
+export type Design = { template: number; color: string; font: string; size: number; spacing: number; line: number; margin: number; shape: string; dates: string; photoW: number; photoH: number; tone: number; color2: string };
 /** Bold overrides: key -> forced on/off. Keys: l.<field> label, v.<field> value, h./t./o./d./x.<sectionId> heading/title/org/dates/text, c.title. */
 export type CV = { v: 2; personal: Record<string, string>; titleFromJob: boolean; cvTitle: string; sections: Section[]; design: Design; letter: Letter; apps: JobApp[]; bold: Record<string, boolean>; talab: Record<string, string>; honor: Record<string, string>; sale: Record<string, string>; pay: Record<string, string>; admin: Record<string, string>; inv: Record<string, string>; /** paper size key (see PAPERS) */ paper: string; /** page numbers: '' = only when there are several pages, 'on', 'off' */ pagenum: string; /** vertical space (mm) at the top of later pages and the bottom of every page; '' = automatic */ pgpad?: string; pinned?: boolean; docTitle?: string; draft?: boolean; tags?: string[]; /** signature / stamp / outgoing number / attached client files of this document (see extras.ts) */ x?: Record<string, string> };
 
@@ -85,8 +85,10 @@ export function normalize(raw: unknown): CV {
   if (!personal.photoOrig.startsWith('data:image/')) personal.photoOrig = '';
   const d = obj(c.design);
   const design: Design = {
-    template: Math.round(num(old ? c.template : d.template, 0, 21, 1)),
+    template: Math.round(num(old ? c.template : d.template, 0, 22, 1)),
     color: /^#[0-9a-f]{6}$/i.test(str(d.color)) ? d.color : '',
+    // Second colour (the gold of the navy template); '' = the template's own.
+    color2: /^#[0-9a-f]{6}$/i.test(str(d.color2)) ? d.color2 : '',
     font: FONTS.some(f => f[0] === d.font) ? d.font : 'sans',
     size: num(d.size, 8, 16, 10),
     spacing: num(d.spacing, 0.3, 2.5, 1),

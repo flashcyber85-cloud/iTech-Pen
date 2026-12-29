@@ -35,7 +35,7 @@ import { ID_TYPES, identityOn, isMadam, recipientGender, genderRecipient, LABEL_
 import * as mine from './mine';
 import { CV, DEFAULT_SECTIONS, FONTS, Item, KINDS, Lang, PAPERS, PERSONAL_EXTRA, PERSONAL_MAIN, Resume, Section, fontStack, fullName, newItem, newSection, normalize, paperOf, uid } from './model';
 import { t } from './i18n';
-import { ORDER, TEMPLATES, accent, boldDef, contactRows, docTitle, esc, heading, isBold, levelName, monthName, officialRows, range, renderCv, renderLetter } from './render';
+import { GOLD, ORDER, TEMPLATES, accent, boldDef, contactRows, docTitle, esc, heading, isBold, levelName, monthName, officialRows, range, renderCv, renderLetter } from './render';
 import { matchAd } from './admatch';
 import { Ctx, applySuggestion, isChosen, letterTexts, suggest } from './suggest';
 import * as store from './store';
@@ -59,7 +59,7 @@ let typeFilter = 'all', searchQ = '';
 let tgActive = -1;
 /** Undo for structural changes (delete / move / reset ...): copies of the document taken just before the change. */
 const undoStack: CV[] = [];
-const UNDOABLE = new Set(['clearfold', 'rolepick', 'profpick', 'wadd', 'wedit', 'wdel', 'wsave', 'nophoto', 'move', 'delsec', 'addsec', 'additem', 'delitem', 'moveitem', 'sort', 'template', 'resetcolor', 'talabtype', 'lfadd', 'lfup', 'lfdn', 'lfdel', 'doclang', 'gender', 'addcert', 'delcert', 'movecert', 'importcert', 'talabregen', 'tmodel', 'resetdesign', 'draft', 'admintype', 'xregen', 'xdesign', 'xaccent', 'payadd', 'paydel', 'paymove', 'paytpl', 'paylang', 'payidea', 'paycolor', 'payset', 'payline', 'paycopy', 'invadd', 'invdel', 'chkadd', 'chkdel', 'chkmove', 'chkdup', 'chkpasteok', 'invmove', 'invtpl', 'invlang', 'invset', 'invtype', 'invcolor', 'invcopy', 'invidea', 'invimgdel', 'profuse', 'profpay', 'cbuse', 'tmodel']);
+const UNDOABLE = new Set(['clearfold', 'rolepick', 'profpick', 'wadd', 'wedit', 'wdel', 'wsave', 'nophoto', 'move', 'delsec', 'addsec', 'additem', 'delitem', 'moveitem', 'sort', 'template', 'resetcolor', 'resetcolor2', 'talabtype', 'lfadd', 'lfup', 'lfdn', 'lfdel', 'doclang', 'gender', 'addcert', 'delcert', 'movecert', 'importcert', 'talabregen', 'tmodel', 'resetdesign', 'draft', 'admintype', 'xregen', 'xdesign', 'xaccent', 'payadd', 'paydel', 'paymove', 'paytpl', 'paylang', 'payidea', 'paycolor', 'payset', 'payline', 'paycopy', 'invadd', 'invdel', 'chkadd', 'chkdel', 'chkmove', 'chkdup', 'chkpasteok', 'invmove', 'invtpl', 'invlang', 'invset', 'invtype', 'invcolor', 'invcopy', 'invidea', 'invimgdel', 'profuse', 'profpay', 'cbuse', 'tmodel']);
 const DESTRUCTIVE = new Set(['delsec', 'delitem', 'delcert', 'nophoto', 'resetdesign', 'talabtype', 'doclang', 'talabregen']);
 function updateUndo() { const b = $<HTMLButtonElement>('#undoBtn'); if (b) b.disabled = !undoStack.length; }
 function pushUndo(prev: CV) { undoStack.push(prev); if (undoStack.length > 20) undoStack.shift(); updateUndo(); }
@@ -1504,7 +1504,7 @@ function designForm() {
   const d = doc!.cv.design, k = ui === 'ar' ? 0 : ui === 'fr' ? 1 : 2;
   const slider = (key: 'size' | 'line' | 'spacing' | 'margin' | 'tone', label: string, min: number, max: number, step: number) => `<label class="f"><span>${label}: <output>${d[key]}</output></span><input type="range" min="${min}" max="${max}" step="${step}" data-bind="d.${key}" value="${d[key]}"></label>`;
   return card(`<b>${L('template')}</b>`, '', `<div class="templates">${ORDER.map(n => { const x = TEMPLATES[n]; return `<button class="tpl ${n === d.template ? 'on' : ''}" data-act="template" data-v="${n}"><span class="mini ${x[3].split(' ').map(c => 'm-' + c).join(' ')}" style="--c:${d.color || x[4]}"><i></i><i></i><i></i><i></i></span>${x[k]}</button>`; }).join('')}</div>`)
-    + card(`<b>${L('tabDesign')}</b>`, '', `<div class="grid2"><label class="f"><span>${L('color')}</span><input type="color" data-bind="d.color" value="${accent(doc!.cv)}"></label><button class="outline" data-act="resetcolor">${L('reset')}</button>
+    + card(`<b>${L('tabDesign')}</b>`, '', `<div class="grid2"><label class="f"><span>${L('color')}</span><input type="color" data-bind="d.color" value="${accent(doc!.cv)}"></label><button class="outline" data-act="resetcolor">${L('reset')}</button>${TEMPLATES[d.template][3].includes('navy') ? `<label class="f"><span>${L('color2')}</span><input type="color" data-bind="d.color2" value="${d.color2 || GOLD}"></label><button class="outline" data-act="resetcolor2">${L('reset')}</button>` : ''}
       ${slider('size', L('size'), 8, 16, 0.5)}${slider('line', L('line'), 1.1, 2.2, 0.05)}${slider('spacing', L('spacing'), 0.3, 2.5, 0.1)}${slider('margin', L('margin'), 4, 28, 1)}${slider('tone', L('tone'), 0, 1, 0.05)}<small class="muted span2">${L('toneHint')}</small>
       ${fontBlock(d.font)}
       <label class="f"><span>${L('shape')}</span><select data-bind="d.shape">${options(['round', 'soft', 'square'].map(v => [v, L(v)] as [string, string]), d.shape)}</select></label>
@@ -2104,7 +2104,9 @@ function paginate(html: string): string {
   const mode = doc?.cv.pagenum ?? '', num = mode === 'on' || (mode === '' && n > 1), pl = docLangNow();
   // The page border / side band is drawn on the page frame, which cannot read a variable set on the document inside it.
   const fc = /data-frame="[^"]*" style="--fc:(#[0-9a-fA-F]{3,6})/.exec(html)?.[1], fcs = fc ? `;--fc:${fc}` : '';
-  return Array.from({ length: n }, (_, i) => `<div class="pg${i ? ' pg2' : ''}" style="--i:${i}${fcs}"><div class="pgc">${html}</div>${doc ? overlays(doc.cv, i, n) : ''}${num ? `<div class="pgn" dir="${pl === 'ar' ? 'rtl' : 'ltr'}">${pl === 'ar' ? 'صفحة' : 'Page'} ${i + 1} / ${n}</div>` : ''}</div>`).join('');
+  // The navy sidebar must run down every page, also where the last page's text ends early.
+  const nv = /class="cvpage[^"]*l-navy[^"]*"[^>]*style="--accent:(#[0-9a-fA-F]{6})/.exec(html)?.[1], nvg = /class="cvpage[^"]*l-navy[^"]*"[^>]*--gold:(#[0-9a-fA-F]{6})/.exec(html)?.[1], nvs = nv ? `;--nv:${nv}${nvg ? `;--gold-pg:${nvg}` : ''}` : '';
+  return Array.from({ length: n }, (_, i) => `<div class="pg${i ? ' pg2' : ''}" style="--i:${i}${fcs}${nvs}"><div class="pgc">${html}</div>${doc ? overlays(doc.cv, i, n) : ''}${num ? `<div class="pgn" dir="${pl === 'ar' ? 'rtl' : 'ltr'}">${pl === 'ar' ? 'صفحة' : 'Page'} ${i + 1} / ${n}</div>` : ''}</div>`).join('');
 }
 /** Language of the document being edited (page numbers, Word footer). */
 const docLangNow = (): 'ar' | 'fr' | 'en' => !doc ? 'fr' : tab === 'inv' ? invLang(doc.cv.inv) : tab === 'pay' ? payLang(doc.cv.pay) : tab === 'talab' ? docLang(doc.cv.talab) : tab === 'honor' ? docLang(doc.cv.honor) : tab === 'sale' ? docLang(doc.cv.sale) : tab === 'admin' ? docLang(doc.cv.admin) : doc.lang === 'ar' || doc.lang === 'en' ? doc.lang : 'fr';
@@ -2331,8 +2333,8 @@ function openCropper(src: string, opt: CropOpts) {
 /** The resume photo: the size starts from the design (square for side layouts), the result goes to the resume. */
 function openCrop(src: string) {
   if (!doc) return;
-  const d = doc.cv.design, sideLayout = TEMPLATES[d.template][3].startsWith('side');
-  openCropper(src, { W: d.photoW || (sideLayout ? 38 : 30), H: d.photoH || (sideLayout ? 38 : 30), onApply: (photo, orig, W, H) => {
+  const d = doc.cv.design, sideLayout = TEMPLATES[d.template][3].startsWith('side'), navyLayout = TEMPLATES[d.template][3].includes('navy');
+  openCropper(src, { W: d.photoW || (navyLayout ? 50 : sideLayout ? 38 : 30), H: d.photoH || (navyLayout ? 50 : sideLayout ? 38 : 30), onApply: (photo, orig, W, H) => {
     if (!doc) return;
     doc.cv.personal.photo = photo;
     doc.cv.personal.photoOrig = orig; // kept so the crop can be redone later
@@ -3093,6 +3095,7 @@ else if (act === 'emptytrash') { if (trashed.length && await ask(L('confirmEmpty
       else if (act === 'sort' && s) { const end = (i: Item) => (i.current ? 1e9 : (+i.ty || +i.fy) * 12 + (+i.tm || +i.fm)); s.items.sort((x, y) => end(y) - end(x)); openItem = ''; }
       else if (act === 'template') cv.design.template = +v;
       else if (act === 'resetcolor') cv.design.color = '';
+      else if (act === 'resetcolor2') cv.design.color2 = '';
       else if (act === 'lfadd') addLine(cv.talab);
     else if (act === 'mfedit') mfEdit = !mfEdit;
     else if (act === 'mfadd' || act === 'mfup' || act === 'mfdn' || act === 'mfdel' || act === 'mfreset' || act === 'mfrowadd' || act === 'mfrowdel') {

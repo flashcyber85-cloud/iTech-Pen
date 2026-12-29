@@ -12,6 +12,7 @@ export const TEMPLATES: [string, string, string, string, string][] = [
   ['جدولي', 'Tableau', 'Table', 'official', '#16181d'], ['جدولي بخطوط', 'Tableau ligné', 'Ruled table', 'official ruled', '#1f4e8c'],
   ['شريط جانبي معاكس', 'Colonne inversée', 'Reverse sidebar', 'side rev', '#0f766e'], ['شريط داكن', 'Colonne foncée', 'Dark sidebar', 'side dark', '#1e293b'],
   ['متمركز', 'Centré', 'Centred', 'centered', '#7a2e3a'], ['مكثف', 'Compact', 'Compact', 'compact', '#334155'], ['بطاقات', 'Cartes', 'Cards', 'cards', '#4f46e5'],
+  ['كحلي وذهبي', 'Marine et or', 'Navy and gold', 'side dark navy', '#061a3a'],
 ];
 const MONTHS: Record<Lang, string[]> = {
   fr: ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'],
@@ -42,7 +43,7 @@ export const isBold = (cv: CV, key: string) => cv.bold[key] ?? boldDef(cv, key);
 const fw = (cv: CV, key: string) => (key in cv.bold ? ` style="font-weight:${cv.bold[key] ? 700 : 400}"` : '');
 const filled = (s: Section) => (KINDS[s.type] === 'text' ? !!s.text.trim() : s.items.some(i => i.title || i.org || i.desc));
 /** Display order in the picker: the table layouts come first. Stored indexes never change. */
-export const ORDER = [15, 16, ...Array.from({ length: 15 }, (_, i) => i), 17, 18, 19, 20, 21];
+export const ORDER = [15, 16, ...Array.from({ length: 15 }, (_, i) => i), 17, 18, 19, 20, 21, 22];
 const LEVELS: Record<Lang, string[]> = { ar: ['مبتدئ', 'مقبول', 'جيد', 'جيد جدا', 'بطلاقة'], fr: ['Notions', 'Moyen', 'Bien', 'Très bien', 'Courant'], en: ['Basic', 'Fair', 'Good', 'Very good', 'Fluent'] };
 export const levelName = (n: number, l: Lang) => LEVELS[l][n - 1] ?? '';
 const longDate = (iso: string, l: Lang) => { const m = iso.match(/^(\d{4})-(\d\d)-(\d\d)$/); const full: Record<Lang, string[]> = { fr: ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'], ar: MONTHS.ar, en: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'] }; return m ? `${+m[3]} ${full[l][+m[2] - 1]} ${m[1]}` : iso; };
@@ -86,8 +87,51 @@ const rgb = (hex: string) => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16
 const lum = ([r, g, b]: number[]) => { const f = (c: number) => { const x = c / 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
 /** Readable text colour (white or near-black) on `hex` mixed with `white` (0..1) of white. */
 export const onColor = (hex: string, white = 0) => (lum(rgb(hex).map(v => v * (1 - white) + 255 * white)) > 0.215 ? '#1b2330' : '#ffffff');
+export const GOLD = '#fdb83e';
+export const gold = (cv: CV) => cv.design.color2 || GOLD;
 export const accent = (cv: CV) => cv.design.color || TEMPLATES[cv.design.template][4];
-const pageAttrs = (cv: CV, l: Lang, layout: string) => `class="cvpage ${layout.split(' ').map(x => 'l-' + x).join(' ')} f-${cv.design.font} s-${cv.design.shape === 'round' && cv.design.photoW !== cv.design.photoH ? 'soft' : cv.design.shape}" dir="${l === 'ar' ? 'rtl' : 'ltr'}" lang="${l}" style="--accent:${accent(cv)};--tn:${cv.design.tone};--ac-on:${onColor(accent(cv))}${cv.design.tone >= 0.5 ? `;--on:${onColor(accent(cv), 1 - (0.125 + 0.875 * cv.design.tone))}` : ''};--ff:${fontStack(cv.design.font).replace(/"/g, "'")};--fs:${cv.design.size}px;--sp:${cv.design.spacing};--lh:${cv.design.line};--mg:${cv.design.margin}mm${cv.design.photoW ? `;--pw:${cv.design.photoW}mm;--ph:${cv.design.photoH}mm` : ''}"`;
+const pageAttrs = (cv: CV, l: Lang, layout: string) => `class="cvpage ${layout.split(' ').map(x => 'l-' + x).join(' ')} f-${cv.design.font} s-${cv.design.shape === 'round' && cv.design.photoW !== cv.design.photoH ? 'soft' : cv.design.shape}" dir="${l === 'ar' ? 'rtl' : 'ltr'}" lang="${l}" style="--accent:${accent(cv)};--tn:${cv.design.tone};--ac-on:${onColor(accent(cv))}${cv.design.tone >= 0.5 ? `;--on:${onColor(accent(cv), 1 - (0.125 + 0.875 * cv.design.tone))}` : ''};--ff:${fontStack(cv.design.font).replace(/"/g, "'")};--fs:${cv.design.size}px;--sp:${cv.design.spacing};--lh:${cv.design.line};--mg:${cv.design.margin}mm${cv.design.photoW ? `;--pw:${cv.design.photoW}mm;--ph:${cv.design.photoH}mm` : ''}${layout.includes('navy') ? `;--gold:${gold(cv)};--gd-on:${lum(rgb(accent(cv))) < 0.215 ? accent(cv) : onColor(gold(cv))}` : ''}"`;
+
+
+/* ---------- navy & gold layout ---------- */
+const NV_ICON: Record<string, string> = {
+  person: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/>',
+  pin: '<path d="M12 22s7-6.5 7-12a7 7 0 0 0-14 0c0 5.5 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/>',
+  phone: '<path d="M5 3h4l2 5-2.5 1.5a11 11 0 0 0 6 6L16 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 5a2 2 0 0 1 2-2z"/>',
+  mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>',
+  globe: '<circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2c3 3 3 17 0 20M12 2c-3 3-3 17 0 20"/>',
+  cap: '<path d="M2 9l10-5 10 5-10 5z"/><path d="M6 11v5c3 2.5 9 2.5 12 0v-5"/>',
+  bag: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2M3 13h18"/>',
+  chat: '<path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/>',
+  star: '<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>',
+  heart: '<path d="M12 21s-8-5-8-11a4.5 4.5 0 0 1 8-2.5A4.5 4.5 0 0 1 20 10c0 6-8 11-8 11z"/>',
+  doc: '<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h7"/>',
+  dot: '<circle cx="12" cy="12" r="3"/>',
+};
+const nvSvg = (k: string) => `<svg class="nv-i" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${NV_ICON[k] ?? NV_ICON.doc}</svg>`;
+const NV_SEC: Record<string, string> = { profile: 'person', education: 'cap', experience: 'bag', internships: 'bag', volunteering: 'bag', skills: 'star', languages: 'chat', interests: 'heart', qualities: 'star', achievements: 'star' };
+const NV_ROW: Record<string, string> = { email: 'mail', phone: 'phone', address: 'pin', postal: 'pin', website: 'globe', linkedin: 'globe' };
+function navySection(s: Section, cv: CV, l: Lang, side: boolean): string {
+  const kind = KINDS[s.type];
+  let body = '';
+  if (kind === 'text') body = `<p class="pre"${fw(cv, 'x.' + s.id)}>${esc(s.text)}</p>`;
+  else if (kind === 'entries') body = s.items.filter(i => i.title || i.org || i.desc).map(i => { const org = [i.org, i.city].filter(Boolean).join(l === 'ar' ? '، ' : ', '), d = range(i, cv, l); return `<div class="cv-item"><b class="nv-t"${fw(cv, 't.' + s.id)}>${esc(i.title)}</b>${d || org ? `<div class="cv-meta">${d ? `<span class="cv-date"${fw(cv, 'd.' + s.id)}>${esc(d)}</span>` : ''}${org ? `<span class="cv-org"${fw(cv, 'o.' + s.id)}>${esc(org)}</span>` : ''}</div>` : ''}${i.desc ? `<p class="pre"${fw(cv, 'x.' + s.id)}>${esc(i.desc)}</p>` : ''}</div>`; }).join('');
+  else if (kind === 'levels') body = `<div class="cv-levels">${s.items.filter(i => i.title).map(i => `<div class="cv-level"><span${fw(cv, 't.' + s.id)}>${esc(i.title)}</span>${i.level ? `<span class="nv-bar" aria-label="${i.level}/5"><i style="width:${i.level * 20}%"></i></span>` : ''}</div>`).join('')}</div>`;
+  else body = `<ul class="cv-tags">${s.items.filter(i => i.title).map(i => `<li${fw(cv, 't.' + s.id)}>${esc(i.title)}</li>`).join('')}</ul>`;
+  const ic = nvSvg(NV_SEC[s.type] ?? 'doc');
+  return `<section class="cv-sec"><h4${fw(cv, 'h.' + s.id)}>${side ? `${ic}<span>${esc(heading(s, l))}</span>` : `<span class="nv-ic">${ic}</span><span>${esc(heading(s, l))}</span>`}</h4>${body}</section>`;
+}
+function renderNavy(cv: CV, l: Lang, layout: string, secs: Section[]): string {
+  const p = cv.personal;
+  const aside = secs.filter(s => ['levels', 'tags'].includes(KINDS[s.type]));
+  const NV_ORDER = ['address', 'postal', 'phone', 'email'], rank = (k: string) => (NV_ORDER.includes(k) ? NV_ORDER.indexOf(k) : NV_ORDER.length);
+  const rows = contactRows(cv, l).filter(r => r[2] !== 'birthDate' && r[2] !== 'birthPlace').sort((a, b) => rank(a[2]) - rank(b[2]));
+  const contact = `<section class="cv-sec nv-contact"><h4${fw(cv, 'c.contact')}>${nvSvg('person')}<span>${esc(t('coords', l))}</span></h4>${rows.map(([k, v, key]) => NV_ROW[key] ? `<div class="nv-row">${nvSvg(NV_ROW[key])}<span dir="auto"${fw(cv, 'v.' + key)}>${esc(v)}</span></div>` : `<div class="nv-row">${nvSvg('dot')}<span dir="auto"><span${fw(cv, 'l.' + key)}>${esc(k)}</span> : <span${fw(cv, 'v.' + key)}>${esc(v)}</span></span></div>`).join('')}</section>`;
+  const long = Math.max(p.first.length, p.last.length), nameEm = long <= 8 ? 5 : long <= 11 ? 4.2 : long <= 14 ? 3.4 : 2.8;
+  const bio = [p.birthDate ? date(p.birthDate) : '', p.birthPlace].filter(Boolean);
+  const head = `<header class="cv-head"><div><h1 style="font-size:${nameEm}em">${p.first ? `<span class="fn"${fw(cv, 'v.name')}>${esc(p.first)}</span>` : ''}${p.last ? `<span class="ln">${esc(p.last)}</span>` : ''}</h1>${p.job ? `<h3${fw(cv, 'v.job')}>${esc(p.job)}</h3>` : ''}${bio.length ? `<div class="nv-bio">${bio.map((v, i) => `<span dir="auto"${fw(cv, 'v.' + (i === 0 && p.birthDate ? 'birthDate' : 'birthPlace'))}>${esc(v)}</span>`).join('')}</div>` : ''}</div></header>`;
+  return `<div ${pageAttrs(cv, l, layout)}><aside class="cv-aside"><i class="nv-deco d1"></i>${p.photo ? '<i class="nv-deco d2"></i>' : ''}${p.photo ? `<img class="cv-photo" src="${esc(p.photo)}" alt="">` : ''}${contact}${aside.map(s => navySection(s, cv, l, true)).join('')}</aside><div class="cv-main"><i class="nv-deco d3"></i>${head}${secs.filter(s => !aside.includes(s)).map(s => navySection(s, cv, l, false)).join('')}</div></div>`;
+}
 
 export function renderCv(cv: CV, l: Lang): string {
   const layout = TEMPLATES[cv.design.template][3];
@@ -101,6 +145,7 @@ export function renderCv(cv: CV, l: Lang): string {
     const rows = officialRows(cv, l).map(([k, v, key]) => `<div class="o-row"><div class="o-key"${fw(cv, 'l.' + key)}>${esc(k)}</div><div dir="auto"${fw(cv, 'v.' + key)}>${esc(v)}</div></div>`).join('');
     return `<div ${pageAttrs(cv, l, layout)}><h1 class="o-title"${fw(cv, 'c.title')}>${esc(docTitle(cv, l))}</h1><section class="cv-sec"><h4>${esc(t('personal', l))}</h4><div class="o-pbody"><div class="o-rows">${rows}</div>${p.photo ? `<img class="cv-photo o-photo" src="${esc(p.photo)}" alt="">` : ''}</div></section>${secs.map(s => officialSection(s, cv, l)).join('')}</div>`;
   }
+  if (layout.includes('navy')) return renderNavy(cv, l, layout, secs);
   if (layout.startsWith('side')) {
     const aside = secs.filter(s => ['levels', 'tags'].includes(KINDS[s.type]));
     return `<div ${pageAttrs(cv, l, layout)}><aside class="cv-aside">${p.photo ? `<img class="cv-photo" src="${esc(p.photo)}" alt="">` : ''}${contact}${aside.map(s => sectionHtml(s, cv, l)).join('')}</aside><div class="cv-main"><header class="cv-head"><div><h1${fw(cv, 'v.name')}>${esc(fullName(cv))}</h1>${p.job ? `<h3${fw(cv, 'v.job')}>${esc(p.job)}</h3>` : ''}</div></header>${secs.filter(s => !aside.includes(s)).map(s => sectionHtml(s, cv, l)).join('')}</div></div>`;
